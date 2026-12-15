@@ -1,6 +1,6 @@
 import { CSS } from './styles.js';
 import { SLOTS, SECTIONS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, COLORS, MODELS, DEFAULT_MODEL, detectEntities, findTeslaVehicle, integrationName, findWallConnector, WC_ROWS } from './slots.js';
-import { t, lang, SEAT_SWAP, driverFirst } from './i18n.js';
+import { t, lang, locale, SEAT_SWAP, driverFirst } from './i18n.js';
 import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
@@ -45,7 +45,7 @@ class GarageForTeslaCard extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); this._rows = []; this._busy = new Set(); this._optim = {}; this._seatMode = {}; }   // _seatMode: bancos com ventilação, 'heat' ou 'cool' (o que acontece ao escolher um nível)
 
   setConfig(config) {
-    if (!config) throw new Error('Invalid configuration');
+    if (!config) throw new Error(this._t('invalid_config'));
     const mkey = c => c ? [c.car_model, c.model_url, c.model_buffer && c.model_buffer.byteLength].join('|') : '';
     const reload = this._built && mkey(this._config) !== mkey(config);
     this._config = Object.assign({ color: 'pearl_white', theme: 'auto' }, config);
@@ -93,7 +93,7 @@ class GarageForTeslaCard extends HTMLElement {
           <div class="toast"></div>
           <button class="menubtn"><ha-icon icon="mdi:tune-variant"></ha-icon><span></span></button>
         </section>
-        <div class="mscrim"></div><aside class="menu" aria-label="Controlos"></aside>
+        <div class="mscrim"></div><aside class="menu"></aside>
         <div class="scrim"><div class="sheet" role="alertdialog" aria-modal="true"><div class="hd"><span class="sic"><ha-icon></ha-icon></span><div class="m"><b></b><p></p></div></div><div class="bt"><button class="no"></button><button class="yes"></button></div></div></div>
         <div class="scrim wcs"><div class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-label="Wall Connector"><div class="wh"><ha-icon icon="mdi:ev-station"></ha-icon><b>Wall Connector</b><button class="st"></button><button class="x"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="list"></div></div></div>
       </div></ha-card>`;
@@ -129,16 +129,19 @@ class GarageForTeslaCard extends HTMLElement {
   }
 
   _initScene() {
+    this._loadingError = null;
+    this.$.loading.textContent = '…';
+    const showError = key => { this._loadingError = key; this.$.loading.textContent = this._t(key); };
     try {
       const mi = modelInfo(this._config.car_model);
       this._scene = new CarScene(this.$.canvas, this._config.model_url || modelUrl(mi), { ...(mi.scene || {}), paintName: mi.paint, length: mi.length, buffer: this._config.model_buffer,
         wcUrl: modelUrl({ file: 'garage-for-tesla-wallconnector.glb' }), scUrl: modelUrl({ file: 'garage-for-tesla-supercharger.glb' }),
         onReady: () => { this.$.loading.classList.add('done'); this.$.tags.classList.add('show'); this._syncScene(); },
-        onError: () => { this.$.loading.textContent = 'Model failed to load'; },
+        onError: () => showError('model_failed'),
         onFrame: () => this._placeTags(),
         chargerTap: () => !!this._wcInfo(), onCharger: () => this._wcPanel(true),
       });
-      if (this._scene.failed) { this.$.loading.textContent = 'WebGL not available'; return; }
+      if (this._scene.failed) { showError('webgl_unavailable'); return; }
       this._layout(); this._syncScene();
       if (this.isConnected) this._scene.start();
     } catch (e) { console.error('Garage for Tesla', e); this.$.loading.textContent = String(e.message || e); }
@@ -175,11 +178,11 @@ class GarageForTeslaCard extends HTMLElement {
   _ok(key) { const s = this._st(key); return s && !BAD.has(s.state) ? s : null; }
   _num(key) { const s = this._ok(key); const n = s ? parseFloat(s.state) : NaN; return isNaN(n) ? null : n; }
   _unit(key) { const s = this._st(key); return (s && s.attributes.unit_of_measurement) || ''; }
-  _fmt(n, d = 0) { try { return new Intl.NumberFormat(this._hass.locale && this._hass.locale.language || 'en', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch (e) { return n.toFixed(d); } }
+  _fmt(n, d = 0) { try { return new Intl.NumberFormat(locale(this._hass), { minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch (e) { return n.toFixed(d); } }
   _fs(stateObj) { try { return this._hass.formatEntityState ? this._hass.formatEntityState(stateObj) : stateObj.state; } catch (e) { return stateObj.state; } }
   // volante à direita (RHD): as entidades dos bancos são físicas (esquerdo/direito), mas o condutor vai à direita, por isso só os nomes trocam
   _rhd() { return this._config && this._config.drive_side === 'rhd'; }
-  _t(k) { return t(this._hass, this._rhd() && SEAT_SWAP[k] || k); }
+  _t(k, values) { return t(this._hass, this._rhd() && SEAT_SWAP[k] || k, values); }
   _dark() {
     const th = this._config.theme;
     if (th === 'dark') return true; if (th === 'light') return false;
@@ -201,6 +204,16 @@ class GarageForTeslaCard extends HTMLElement {
       for (const k of Object.keys(m)) if (SLOTS[k].kind === 'info') this._map[k] = m[k];
     }
     const dark = this._dark(), paint = this._paint(), bg = bgFor(paint, dark), r = this.$.root;
+    const language = lang(h);
+    if (r.lang !== language) {
+      r.lang = language;
+      this._structKey = null;
+      const title = this._t('menu_title');
+      this.$.menu.setAttribute('aria-label', title);
+      this.shadowRoot.querySelector('.menubtn span').textContent = title;
+      if (this._loadingError) this.$.loading.textContent = this._t(this._loadingError);
+      if (this._pending) this._confirm(this._pending.ask, this._pending.run);
+    }
     r.classList.toggle('dark', dark); r.classList.toggle('light', !dark);
     r.style.setProperty('--center', bg.center); r.style.setProperty('--mid', bg.mid); r.style.setProperty('--edge', bg.edge);
     this.$.stage.classList.toggle('vivid', !!bg.vivid);
@@ -212,7 +225,7 @@ class GarageForTeslaCard extends HTMLElement {
       return;
     }
     // reconstrói menu/atalhos só quando muda a estrutura
-    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h)]);
+    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities]);
     if (sk !== this._structKey) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); }
     this._renderHeader(); this._renderFoot();
     this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update()); this._tagEls.forEach(x => x.update());
@@ -360,7 +373,11 @@ class GarageForTeslaCard extends HTMLElement {
     const sh = this._ok('shift'), shift = sh ? sh.state.toLowerCase() : '';
     const on = this._ok('online'), rs = this._ok('ro_state');   // ro_state: estado do TeslaMate (Asleep, Online, Driving…)
     if (/^[drn]$/.test(shift)) { const sp = this._num('speed'); add(this._t('driving') + (sp != null ? ' · ' + this._fmt(sp) + ' ' + this._unit('speed') : ''), 'speed', 'shift'); }
-    else if (ci.charging) add(this._t('charging_s') + (ci.mins != null ? ' · ' + this._dur(ci.mins) + ' ' + this._t('until') + ' ' + ((this._num('charge_limit') ?? this._num('ro_limit')) != null ? this._fmt(this._num('charge_limit') ?? this._num('ro_limit')) + ' %' : '100 %') : ''), 'charging', 'cable');
+    else if (ci.charging) {
+      const limit = this._fmt(this._num('charge_limit') ?? this._num('ro_limit') ?? 100) + ' %';
+      const eta = ci.mins == null ? '' : ' · ' + this._t('charge_time', { time: this._dur(ci.mins), limit });
+      add(this._t('charging_s') + eta, 'charging', 'cable');
+    }
     else if (ci.complete && ci.plugged) add(this._t('complete'), 'charging', 'cable');
     else if (ci.plugged) add(this._t('plugged'), 'charging', 'cable');
     else if ((on && on.state === 'off') || (rs && /^asleep$/i.test(rs.state))) add(this._t('asleep'), 'online', 'ro_state');
@@ -592,13 +609,12 @@ class GarageForTeslaCard extends HTMLElement {
     const keys = this._menuKeys();
     const title = this._t('menu_title');
     menu.innerHTML = `<span class="grab"></span><div class="mh"><h2>${esc(title)}</h2>${this._editing
-      ? `<button class="mb rs">${esc(this._t('menu_reset'))}</button><button class="mb ok">${esc(this._t('menu_done'))}</button></div>`
+      ? `<div class="edit-actions"><button class="mb rs">${esc(this._t('menu_reset'))}</button><button class="mb ok">${esc(this._t('menu_done'))}</button></div></div>`
       : `${keys.length > 1 ? `<button class="ed" aria-label="${esc(this._t('menu_edit'))}" title="${esc(this._t('menu_edit'))}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ''}<button class="x" aria-label="${esc(this._t('close'))}"><ha-icon icon="mdi:close"></ha-icon></button></div>`}`;
     menu.classList.toggle('edit', !!this._editing); menu.classList.remove('secdrag');
     const xb = menu.querySelector('.mh .x'), eb = menu.querySelector('.mh .ed');
     if (xb) xb.onclick = () => this._menu(false);
     if (eb) eb.onclick = e => { this._editMenu(true); if (e.detail === 0) menu.querySelector('.ok').focus(); };
-    this.shadowRoot.querySelector('.menubtn span').textContent = title;
     if (this._editing) { this._menuEditor(menu, keys); return; }
     for (const sec of this._sections()) {
       const ks = keys.filter(k => SLOTS[k].sec === sec);
@@ -669,7 +685,7 @@ class GarageForTeslaCard extends HTMLElement {
         row.classList.toggle('off-line', !s || BAD.has(s.state) && S.d !== 'button');
         if (S.d === 'button') { b.textContent = this._t('press'); small.textContent = ''; small.style.display = 'none'; return; }
         const open = s && s.state === 'open';
-        small.textContent = k === 'windows' ? (open ? this._t('vented') : this._t('closed')) : (open ? this._t('open') : this._t('closed'));
+        small.textContent = k === 'windows' ? (open ? this._t('vented') : this._t('windows_closed')) : (open ? this._t('open') : this._t('closed'));
         b.textContent = open ? this._t('s_close') : (k === 'windows' ? this._t('s_vent') : this._t('s_open'));
       };
     } else if (S.d === 'select') {
@@ -744,7 +760,7 @@ class GarageForTeslaCard extends HTMLElement {
     if (o === 'off') return this._t('off_short');
     // só dois níveis (volante: Low/High) → 1 e 2
     const two = all && !all.some(v => /medium$/i.test(String(v)));
-    const m = { low: '1', medium: '2', high: two ? '2' : '3', '1': '1', '2': '2', '3': '3', auto: 'Auto' };
+    const m = { low: '1', medium: '2', high: two ? '2' : '3', '1': '1', '2': '2', '3': '3', auto: this._t('auto_short') };
     return m[o] || String(op);
   }
 
@@ -799,9 +815,9 @@ class GarageForTeslaCard extends HTMLElement {
     sc.querySelector('b').textContent = this._t(a.t); sc.querySelector('p').textContent = msg; sc.querySelector('p').style.display = msg ? '' : 'none';
     sc.querySelector('.sic ha-icon').setAttribute('icon', a.i || 'mdi:help');
     sc.querySelector('.no').textContent = this._t('cancel'); sc.querySelector('.yes').textContent = this._t(a.v);
-    this._pending = fn; sc.classList.add('show');
+    this._pending = { ask: a, run: fn }; sc.classList.add('show');
   }
-  _closeConfirm(ok) { const fn = this._pending; this._pending = null; this.$.scrim.classList.remove('show'); if (ok && fn) fn(); }
+  _closeConfirm(ok) { const pending = this._pending; this._pending = null; this.$.scrim.classList.remove('show'); if (ok && pending) pending.run(); }
   _menu(open) { if (!open && this._editing) this._editMenu(false); this.$.root.classList.toggle('menu-open', !!open); }
   _toast(msg) { const el = this.$.toast; el.textContent = msg; el.classList.add('show'); clearTimeout(this._toastT); this._toastT = setTimeout(() => el.classList.remove('show'), 2800); }
 }

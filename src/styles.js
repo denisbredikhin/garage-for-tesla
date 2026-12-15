@@ -197,6 +197,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 
 /* ordenar o menu (lápis ao lado do título): pegas para arrastar, sem comandos */
 .menu .mh h2{flex:1;min-width:0}
+.menu.edit .mh{flex-wrap:wrap;gap:6px}
+.menu.edit .mh h2{flex-basis:auto;margin-inline-end:0}
+.menu .edit-actions{display:flex;gap:6px;margin-inline-start:auto}
 .menu .mh .ed{position:relative;width:32px;height:32px;border-radius:50%;background:var(--tile);display:grid;place-items:center;flex:none}
 .menu .mh .ed:after{content:"";position:absolute;inset:-6px}
 .menu .mh .ed ha-icon{--mdc-icon-size:17px}

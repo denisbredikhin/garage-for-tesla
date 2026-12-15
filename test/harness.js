@@ -1,7 +1,7 @@
 // Banco de ensaio: simula o Home Assistant (ha-card, ha-icon, hass) para ver o cartão fora do HA
 import mdi from './icons.js';
 import { MODELS, COLORS } from '../src/slots.js';
-import { t } from '../src/i18n.js';
+import { lang, languages, locale, t } from '../src/i18n.js';
 
 const camel = n => 'mdi' + n.replace(/^mdi:/, '').split('-').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join('');
 class HaIcon extends HTMLElement {
@@ -235,8 +235,8 @@ const card = document.createElement('garage-for-tesla-card');
 let hass;
 // idioma do HA: ?lang=en (no mockup muda com a opção "Idioma"); 'en' é o que o HA usa com o perfil em English
 let LANG = q.get('lang') || 'pt-PT';
-const isPT = () => LANG.toLowerCase().startsWith('pt');
-const isDE = () => LANG.toLowerCase().startsWith('de');
+// Simulator-only labels fall back to English for new card languages.
+const simText = table => table[lang(hass)] ?? table[lang(hass).split('-')[0]] ?? table.en;
 // sistema de unidades do HA: ?units=imperial (no mockup muda com a opção "Unidades")
 // os estados guardam-se sempre em métrico; com imperial o HA entrega-os já convertidos (milhas, mph, °F, psi), como faz quando o sistema é "US customary"
 let IMP = q.get('units') === 'imperial';
@@ -259,11 +259,12 @@ const UNITS = () => IMP
 const WORDS = {
   pt: { home: 'Casa', not_connected: 'Não ligado', connected: 'Ligado', charging: 'A carregar', disconnected: 'Desligado', on: 'Ligado', off: 'Desligado', p: 'Estacionado', stopped: 'Parado' },
   de: { home: 'Zuhause', not_connected: 'Nicht verbunden', connected: 'Verbunden', charging: 'Lädt' },
+  fr: { home: 'À domicile', not_connected: 'Non connecté', connected: 'Connecté', charging: 'En charge', disconnected: 'Déconnecté', on: 'Activé', off: 'Désactivé', p: 'En stationnement', stopped: 'Arrêté' },
   en: { home: 'Home', not_connected: 'Not connected', connected: 'Connected', charging: 'Charging', disconnected: 'Disconnected', on: 'On', off: 'Off', p: 'Parked', stopped: 'Stopped' } };
 function fmtState(s) {
-  const L = isPT() ? 'pt' : isDE() ? 'de' : 'en', u = s.attributes.unit_of_measurement, n = parseFloat(s.state);
-  if (u && !isNaN(n)) return new Intl.NumberFormat(LANG, { maximumFractionDigits: /wall_connector_energia/.test(s.entity_id) ? 2 : 1 }).format(n) + ' ' + u;
-  return WORDS[L][String(s.state).toLowerCase()] || s.state;
+  const u = s.attributes.unit_of_measurement, n = parseFloat(s.state);
+  if (u && !isNaN(n)) return new Intl.NumberFormat(locale(hass), { maximumFractionDigits: /wall_connector_energia/.test(s.entity_id) ? 2 : 1 }).format(n) + ' ' + u;
+  return simText(WORDS)[String(s.state).toLowerCase()] || s.state;
 }
 function push() {
   setupWC();
@@ -338,12 +339,12 @@ document.addEventListener('hass-more-info', ev => {
   if (num) {
     const v = [...Array(N)].map((_, i) => f(i / (N - 1))), lo = Math.min(...v), hi = Math.max(...v), pad = (hi - lo) * .12 || 1;
     const y = x => 10 + (H - 40) * (1 - (x - lo + pad) / (hi - lo + 2 * pad)), X = i => 62 + (W - 72) * i / (N - 1);
-    const fm = x => new Intl.NumberFormat(LANG, { maximumFractionDigits: hi - lo < 3 ? 2 : 0 }).format(x);
+    const fm = x => new Intl.NumberFormat(locale(hass), { maximumFractionDigits: hi - lo < 3 ? 2 : 0 }).format(x);
     g = [lo, (lo + hi) / 2, hi].map(x => `<line x1="62" x2="${W - 10}" y1="${y(x)}" y2="${y(x)}" stroke="${C.l}"/><text x="56" y="${y(x) + 4}" font-size="12" text-anchor="end" fill="${C.s}">${fm(x)}</text>`).join('') + `<polyline fill="none" stroke="#03a9f4" stroke-width="2" points="${v.map((x, i) => X(i) + ',' + y(x)).join(' ')}"/>`;
   } else g = [['#4caf50', 0, .33], ['#7e57c2', .33, .41], ['#4caf50', .41, .74], ['#7e57c2', .74, .8], ['#4caf50', .8, 1]].map(([c, a, b]) => `<rect x="${62 + (W - 72) * a}" y="70" width="${(W - 72) * (b - a) - 1}" height="34" fill="${c}" rx="2"/>`).join('');
-  g += ['-24 h', '-18 h', '-12 h', '-6 h', isPT() ? 'agora' : 'now'].map((x, i) => `<text x="${62 + (W - 72) * i / 4}" y="${H - 6}" font-size="12" text-anchor="${i === 4 ? 'end' : 'middle'}" fill="${C.s}">${x}</text>`).join('');
+  g += ['-24 h', '-18 h', '-12 h', '-6 h', simText({ pt: 'agora', en: 'now', de: 'jetzt', fr: 'maintenant' })].map((x, i) => `<text x="${62 + (W - 72) * i / 4}" y="${H - 6}" font-size="12" text-anchor="${i === 4 ? 'end' : 'middle'}" fill="${C.s}">${x}</text>`).join('');
   const o = document.createElement('div'); o.id = 'mimock'; o.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;overflow:hidden;font-family:Roboto,-apple-system,"Segoe UI",sans-serif';
-  o.innerHTML = `<div style="flex:0 1 580px;min-width:0;max-width:calc(100vw - 32px);box-sizing:border-box;padding:20px;border-radius:24px;background:${C.bg};color:${C.fg}"><div style="display:flex;align-items:center;gap:12px"><button style="all:unset;cursor:pointer;width:40px;height:40px;text-align:center;font-size:20px" aria-label="${isPT() ? 'Fechar' : 'Close'}">✕</button><div style="font-size:20px">${name}</div></div><div style="font-size:32px;margin:16px 4px 8px">${fmtState(s)}</div><div style="font-size:14px;color:${C.s};margin:0 4px 4px">${isPT() ? 'Histórico' : 'History'}</div><svg viewBox="0 0 ${W} ${H}" width="100%" style="width:100%;min-width:0;max-width:100%;display:block">${g}</svg><div style="margin-top:12px;font-size:12.5px;color:${C.s}">${isPT() ? 'Imitação, com dados inventados. No HA abre a janela do próprio HA, com o teu histórico.' : 'Imitation with made-up data. In HA this opens Home Assistant’s own window, with your history.'}</div></div>`;
+  o.innerHTML = `<div style="flex:0 1 580px;min-width:0;max-width:calc(100vw - 32px);box-sizing:border-box;padding:20px;border-radius:24px;background:${C.bg};color:${C.fg}"><div style="display:flex;align-items:center;gap:12px"><button style="all:unset;cursor:pointer;width:40px;height:40px;text-align:center;font-size:20px" aria-label="${t(hass, 'close')}">✕</button><div style="font-size:20px">${name}</div></div><div style="font-size:32px;margin:16px 4px 8px">${fmtState(s)}</div><div style="font-size:14px;color:${C.s};margin:0 4px 4px">${simText({ pt: 'Histórico', en: 'History', de: 'Verlauf', fr: 'Historique' })}</div><svg viewBox="0 0 ${W} ${H}" width="100%" style="width:100%;min-width:0;max-width:100%;display:block">${g}</svg><div style="margin-top:12px;font-size:12.5px;color:${C.s}">${simText({ pt: 'Imitação, com dados inventados. No HA abre a janela do próprio HA, com o teu histórico.', en: 'Imitation with made-up data. In HA this opens Home Assistant’s own window, with your history.', fr: 'Simulation avec des données fictives. Dans Home Assistant, cette fenêtre affiche votre historique.' })}</div></div>`;
   o.onclick = e => { if (e.target === o || e.target.closest('button')) o.remove(); };
   document.body.appendChild(o);
 });
@@ -364,7 +365,7 @@ function showEditor() {
     edEl.addEventListener('config-changed', e => { edCfg = e.detail.config; card.setConfig({ ...edCfg, ...extra }); edEl.setConfig(edCfg); });
     edPanel.innerHTML = '<h3></h3>'; edPanel.appendChild(edEl);
   }
-  edPanel.querySelector('h3').textContent = isPT() ? 'Editor do cartão' : isDE() ? 'Karten-Editor' : 'Card editor';
+  edPanel.querySelector('h3').textContent = simText({ pt: 'Editor do cartão', de: 'Karten-Editor', fr: 'Éditeur de carte', en: 'Card editor' });
   const base = { car_model: card._config.car_model, color: card._config.color, interior: card._config.interior || 'white', theme: card._config.theme, ...(card._config.drive_side ? { drive_side: card._config.drive_side } : {}), ...(card._config.charger ? { charger: card._config.charger } : {}), ...tmCfg() };
   edEl.hass = hass; edEl.setConfig(base);
 }
@@ -385,15 +386,15 @@ if (demo) {
     const ta = (rows, v) => { const t = document.createElement('textarea'); t.rows = rows; t.value = v || ''; t.style.cssText = `width:100%;box-sizing:border-box;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid ${C.l};background:${C.i};color:${C.fg};font:14px/1.45 inherit;font-family:inherit;resize:vertical`; return t; };
     const o = document.createElement('div'); o.id = 'fbmock'; o.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.55);overflow:auto;padding:24px 16px;box-sizing:border-box';
     const p = document.createElement('div'); p.style.cssText = `max-width:640px;margin:0 auto;padding:20px;box-sizing:border-box;border-radius:14px;background:${C.bg};color:${C.fg};font-size:14px;line-height:1.45`;
-    p.innerHTML = `<div style="padding:8px 12px;border-radius:8px;margin-bottom:16px;background:rgba(255,159,10,.18);font-size:13px">${isPT() ? 'Imitação só para o protótipo: no cartão a sério abre o formulário no GitHub. Nada é enviado daqui.' : 'Prototype only: the real card opens this form on GitHub. Nothing is sent from here.'}</div><h2 style="margin:0 0 4px;font-size:20px">${f.name}</h2><p style="margin:0 0 16px;color:${C.s}">${f.intro} English or Portuguese, as you prefer. <i>(Podes escrever em português.)</i><br>This page is public: please leave out your licence plate, VIN and location.</p>`;
+    p.innerHTML = `<div style="padding:8px 12px;border-radius:8px;margin-bottom:16px;background:rgba(255,159,10,.18);font-size:13px">${simText({ pt: 'Imitação só para o protótipo: no cartão a sério abre o formulário no GitHub. Nada é enviado daqui.', en: 'Prototype only: the real card opens this form on GitHub. Nothing is sent from here.', fr: 'Simulation uniquement. La carte ouvre ce formulaire sur GitHub. Rien ne sera envoyé depuis cette page.' })}</div><h2 style="margin:0 0 4px;font-size:20px">${f.name}</h2><p style="margin:0 0 16px;color:${C.s}">${f.intro} English or Portuguese, as you prefer. <i>(Podes escrever em português.)</i><br>This page is public: please leave out your licence plate, VIN and location.</p>`;
     const add = (l, d, t) => { const w = document.createElement('label'); w.style.cssText = 'display:block;margin-bottom:16px'; w.innerHTML = `<b>${l}</b>${d ? `<div style="color:${C.s};font-size:13px">${d}</div>` : ''}`; w.appendChild(t); p.appendChild(w); };
     add('Title *', '', ta(1)); f.f.forEach(([l, d, r]) => add(l, d, ta(r)));
     const info = u.searchParams.get('info') || ''; add('Card details', 'Filled in by the card. You can change or delete anything here.', ta(info.split('\n').length, info));
-    const b = document.createElement('button'); b.textContent = isPT() ? 'Fechar' : 'Close'; b.style.cssText = `width:100%;height:44px;border:0;border-radius:10px;font:600 15px inherit;font-family:inherit;background:${C.fg};color:${C.bg};cursor:pointer`; b.onclick = () => o.remove(); p.appendChild(b);
+    const b = document.createElement('button'); b.textContent = t(hass, 'close'); b.style.cssText = `width:100%;height:44px;border:0;border-radius:10px;font:600 15px inherit;font-family:inherit;background:${C.fg};color:${C.bg};cursor:pointer`; b.onclick = () => o.remove(); p.appendChild(b);
     o.appendChild(p); document.body.appendChild(o);
   });
   const C = { model: MODEL, theme: 'dark', color: 'pearl_white', interior: 'white', ds: q.get('ds') || 'lhd', chg: 'off', wc: 'plugged', mobile: false };
-  // textos da barra nos dois idiomas (em inglês, as mesmas palavras do cartão: colour, tyre)
+  // textos da barra do simulador
   const BAR = {
     pt: { lang: 'Idioma', units: 'Unidades', metric: 'Métricas (km)', imperial: 'Imperiais (milhas)', model: 'Modelo', theme: 'Tema', dark: 'Escuro', light: 'Claro', color: 'Cor', int: 'Interior', white: 'Branco', black: 'Preto',
       chg: 'Carga', off: 'Cabo desligado', wc: 'A carregar (normal)', stopped: 'Cabo ligado, sem carregar', sc: 'A carregar (Supercharger)',
@@ -403,17 +404,25 @@ if (demo) {
       chg: 'Charging', off: 'Cable unplugged', wc: 'Charging (normal)', stopped: 'Plugged in, not charging', sc: 'Charging (Supercharger)',
       wcl: 'Charger', plugged: 'Only when plugged in', always: 'Always', never: 'Never',
       tw: 'Tyre warning', door: 'Door open', unl: 'Unlocked', mob: 'Phone', intg: 'Integration', tmOnly: 'TeslaMate only', ed: 'Editor' },
+    fr: { lang: 'Langue', units: 'Unités', metric: 'Métriques (km)', imperial: 'Impériales (miles)', model: 'Modèle', theme: 'Thème', dark: 'Sombre', light: 'Clair', color: 'Couleur', int: 'Intérieur', white: 'Blanc', black: 'Noir',
+      chg: 'Recharge', off: 'Câble débranché', wc: 'En charge (normale)', stopped: 'Branché, sans recharge', sc: 'En charge (Superchargeur)',
+      wcl: 'Borne', plugged: 'Véhicule branché uniquement', always: 'Toujours', never: 'Jamais',
+      tw: 'Alerte pneu', door: 'Porte ouverte', unl: 'Déverrouillé', mob: 'Téléphone', intg: 'Intégration', tmOnly: 'TeslaMate uniquement', ed: 'Éditeur' },
     de: { lang: 'Sprache', units: 'Einheiten', metric: 'Metrisch (km)', imperial: 'Imperial (Meilen)', model: 'Modell', theme: 'Design', dark: 'Dunkel', light: 'Hell', color: 'Lackfarbe', int: 'Innenraum', white: 'Weiß', black: 'Schwarz',
       chg: 'Laden', off: 'Kabel nicht eingesteckt', wc: 'Lädt (normal)', stopped: 'Eingesteckt, lädt nicht', sc: 'Lädt (Supercharger)',
       wcl: 'Ladestation', plugged: 'Nur wenn eingesteckt', always: 'Immer', never: 'Nie',
       tw: 'Reifenwarnung', door: 'Tür offen', unl: 'Entriegelt', mob: 'Handy', intg: 'Integration', tmOnly: 'Nur TeslaMate', ed: 'Editor' },
   };
   const colOpts = () => MODELS[C.model].colors.map(k => `<option value="${k}"${k === C.color ? ' selected' : ''}>${t(hass, k)}</option>`).join('');
+  const languageOptions = languages.map(code => {
+    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+    return `<option value="${code}">${name[0].toLocaleUpperCase(code) + name.slice(1)}</option>`;
+  }).join('');
   const bar = () => {
-    const L = BAR[isPT() ? 'pt' : isDE() ? 'de' : 'en'];
+    const L = simText(BAR);
     document.documentElement.lang = LANG;
     demo.innerHTML = `<b>Mockup · Garage for Tesla</b><span class="sp"></span>
-    <label>${L.lang} <select id="dLang"><option value="pt-PT">Português</option><option value="en">English</option><option value="de">Deutsch</option></select></label>
+    <label>${L.lang} <select id="dLang">${languageOptions}</select></label>
     <label>${L.units} <select id="dUnits"><option value="metric">${L.metric}</option><option value="imperial">${L.imperial}</option></select></label>
     <label>${L.model} <select id="dModel">${Object.entries(MODELS).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('')}</select></label>
     <label>${L.theme} <select id="dTheme"><option value="dark">${L.dark}</option><option value="light">${L.light}</option></select></label>
@@ -430,7 +439,7 @@ if (demo) {
     <label><input type="checkbox" id="dEd"> ${L.ed}</label>`;
     // repõe o que estava escolhido
     const $ = id => demo.querySelector('#' + id);
-    $('dLang').value = isPT() ? 'pt-PT' : isDE() ? 'de' : 'en'; $('dUnits').value = IMP ? 'imperial' : 'metric';$('dModel').value = C.model; $('dTheme').value = C.theme; $('dInt').value = C.interior; $('dDs').value = C.ds;
+    $('dLang').value = lang(hass); $('dUnits').value = IMP ? 'imperial' : 'metric';$('dModel').value = C.model; $('dTheme').value = C.theme; $('dInt').value = C.interior; $('dDs').value = C.ds;
     $('dChg').value = C.chg; $('dWc').value = C.wc; $('dIntg').value = INTEG;
     $('dTw').checked = !!C.tw; $('dDoor').checked = !!C.door; $('dUnl').checked = !!C.unl; $('dMob').checked = !!C.mobile; $('dEd').checked = !!C.ed;
   };

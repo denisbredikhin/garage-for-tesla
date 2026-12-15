@@ -17,7 +17,8 @@ A 3D dashboard card for Home Assistant that puts your Tesla front and centre: a 
 - **History**: tap the battery, range, status, location, temperatures, odometer, tyre pressures or warnings to open Home Assistant's own history for that sensor.
 - **Controls menu on the right**, grouped like iOS Settings: security, climate, charging, doors & windows, quick actions. You choose which ones appear.
 - **Shortcut row** under the car (lights, horn, climate, windows, frunk… you pick).
-- Light and dark mode (follows Home Assistant or set it yourself), English, Portuguese and German (German translation by dedeyo).
+- Light and dark mode (follows Home Assistant or set it yourself).
+- The card and editor follow your Home Assistant language automatically. English, French, German (by dedeyo) and Portuguese are included.
 - Right-hand-drive option (`drive_side: rhd`): the driver's seat and doors are on the right, and the driver's seat comes first in the menu (thanks to BashScratch).
 - Safety prompts before unlocking or opening the frunk/trunk.
 - Ventilated front seats (Tessie, Teslemetry, Tesla Custom Integration): tap the seat icon to switch between heating and ventilating; the icon shows which one the level buttons will use.
@@ -148,6 +149,17 @@ entities:
   cable: binary_sensor.my_car_charge_cable    # on/off sensor, not the charge port door
   location: device_tracker.my_car_location   # home / not_home
 ```
+
+## Translations
+
+The card uses the language in your Home Assistant profile. For example, both `fr-CA` and `fr-FR` use French. If a translation is missing, the card tries the parent language and then English. There is no extra YAML setting.
+
+### Add a language
+
+1. Copy [en.json](src/translations/en.json) into the same folder using the Home Assistant language code as the filename, for example `es.json`. A regional file such as `es-MX.json` can contain just the keys that differ from `es.json`.
+2. Translate the values. Keep the keys and placeholders such as `{time}` and `{limit}`. You can move the placeholders to suit the sentence. An empty string intentionally hides the text. Omit a key to use its fallback.
+3. Run `npm ci` and `npm run build`. The build checks the keys and placeholders and bundles every translation into the JavaScript file. No registration or extra downloads are needed.
+4. Run `python3 -m http.server 8765 --bind 127.0.0.1` from the project root and open `http://127.0.0.1:8765/test/?lang=es&ed=1` with your language code. With Playwright for Python and Chromium installed, run `python3 test/i18n.py` in another terminal to check language switching and fallback.
 
 ## Ideas and problems
 
