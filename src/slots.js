@@ -48,7 +48,7 @@ export const SLOTS = {
   ro_port:       { d: 'binary_sensor', kind: 'info', tm: ['charge_port_door_open'] },
   ro_limit:      { d: 'sensor', kind: 'info', tm: ['charge_limit_soc'] },
   // ---------- ações ----------
-  lock:          { d: 'lock', kind: 'action', tk: ['vehicle_state_locked'], re: /(_doors|_lock|fechadura)$/, not: /(charge|cabo|cable|latch)/, icon: 'mdi:lock', iconOff: 'mdi:lock-open-variant', confirmOff: true, sec: 'security' },
+  lock:          { d: 'lock', kind: 'action', accessControl: true, tk: ['vehicle_state_locked'], re: /(_doors|_lock|fechadura)$/, not: /(charge|cabo|cable|latch)/, icon: 'mdi:lock', iconOff: 'mdi:lock-open-variant', confirmOff: true, sec: 'security' },
   sentry:        { d: 'switch', kind: 'action', tk: ['vehicle_state_sentry_mode'], re: /(sentry_mode|modo_sentinela)$/, icon: 'mdi:shield-car', sec: 'security' },
   valet:         { d: 'switch', kind: 'action', tk: ['vehicle_state_valet_mode'], re: /(valet_mode|modo_valet)$/, icon: 'mdi:car-key', confirm: true, sec: 'security' },
   climate:       { d: 'climate', kind: 'action', tk: ['primary', 'driver_temp'], re: /(hvac_climate_system|climatizacao|_climate)$/, not: /(overheat|sobreaquecimento)/, icon: 'mdi:fan', sec: 'climate' },
@@ -66,8 +66,8 @@ export const SLOTS = {
   charge_port:   { d: 'cover', kind: 'action', tk: ['charge_state_charge_port_door_open'], re: /(charger_door|charge_port|porta_de_carregamento)/, icon: 'mdi:ev-plug-type2', sec: 'charging' },
   charge_limit:  { d: 'number', kind: 'action', tk: ['charge_state_charge_limit_soc'], re: /(charge_limit|limite_de_carga)$/, icon: 'mdi:battery-charging-80', sec: 'charging' },
   charge_amps:   { d: 'number', kind: 'action', tk: ['charge_state_charge_current_request'], re: /(charging_amps|charge_current|corrente_de_carga)$/, icon: 'mdi:current-ac', sec: 'charging' },
-  frunk:         { d: 'cover', kind: 'action', tk: ['vehicle_state_ft'], re: /(frunk|bagageira_dianteira)$/, icon: 'mdi:car-select', confirm: true, sec: 'access' },
-  trunk:         { d: 'cover', kind: 'action', tk: ['vehicle_state_rt'], re: /(_trunk|_bagageira)$/, icon: 'mdi:car-back', confirm: true, sec: 'access' },
+  frunk:         { d: 'cover', kind: 'action', accessControl: true, tk: ['vehicle_state_ft'], re: /(frunk|bagageira_dianteira)$/, icon: 'mdi:car-select', confirm: true, sec: 'access' },
+  trunk:         { d: 'cover', kind: 'action', accessControl: true, tk: ['vehicle_state_rt'], re: /(_trunk|_bagageira)$/, icon: 'mdi:car-back', confirm: true, sec: 'access' },
   windows:       { d: 'cover', kind: 'action', tk: ['windows'], re: /(windows|janelas_de_ventilacao)$/, icon: 'mdi:car-door', sec: 'access' },
   flash:         { d: 'button', kind: 'action', tk: ['flash_lights'], re: /(flash_lights|piscar_as_luzes)$/, icon: 'mdi:car-light-high', sec: 'actions' },
   honk:          { d: 'button', kind: 'action', tk: ['honk'], re: /(_horn|_honk|buzina)$/, icon: 'mdi:bullhorn', sec: 'actions' },
@@ -80,7 +80,8 @@ export const SLOTS = {
 export const SECTIONS = ['security', 'climate', 'charging', 'access', 'actions'];
 export const DEFAULT_SHORTCUTS = ['climate', 'flash', 'honk', 'windows', 'sentry'];
 // comandos que já estão presos ao carro em 3D (não se repetem nos atalhos nem no menu)
-export const TAG_KEYS = ['lock', 'frunk', 'trunk', 'charge_port'];
+export const ACCESS_KEYS = Object.keys(SLOTS).filter(k => SLOTS[k].accessControl);
+export const TAG_KEYS = [...ACCESS_KEYS, 'charge_port'];
 export const HIDDEN_BY_DEFAULT = ['boombox', 'keyless', 'steering_level'];
 
 export const ACTION_KEYS = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action');

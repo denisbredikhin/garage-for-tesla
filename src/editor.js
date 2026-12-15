@@ -1,13 +1,12 @@
-import { SLOTS, COLORS, MODELS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, detectEntities, findTeslaVehicle, integrationName, isTeslaMate } from './slots.js';
+import { SLOTS, COLORS, MODELS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, ACCESS_KEYS, TAG_KEYS, detectEntities, findTeslaVehicle, integrationName, isTeslaMate } from './slots.js';
 import { t, SEAT_SWAP, driverFirst } from './i18n.js';
 
 class GarageForTeslaCardEditor extends HTMLElement {
   setConfig(config) { this._config = Object.assign({}, config); this._render(); }
   set hass(h) { this._hass = h; this._render(); }
 
-  _schema() {
+  _schema(found, access) {
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h);
-    const found = detectEntities(h, dev);
     const actions = driverFirst(Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && found[k] && !TAG_KEYS.includes(k)), this._config.drive_side === 'rhd');
     const sc = this._config.shortcuts || DEFAULT_SHORTCUTS;
     const rhd = this._config.drive_side === 'rhd';
@@ -25,6 +24,9 @@ class GarageForTeslaCardEditor extends HTMLElement {
       ] },
       { name: 'drive_side', selector: { select: { mode: 'dropdown', options: ['lhd', 'rhd'].map(k => ({ value: k, label: t(h, 'ds_' + k) })) } } },
       { name: 'charger', selector: { select: { mode: 'dropdown', options: ['plugged', 'always', 'off'].map(k => ({ value: k, label: t(h, 'wc_' + k) })) } } },
+      ...(access.length ? [{ name: 'access_controls', selector: { select: { multiple: true, mode: 'list',
+        options: access.map(k => k === 'lock' ? { value: k, label: t(h, 's_lock') + ' / ' + t(h, 's_unlock') } : opt(k)),
+      } } }] : []),
       { name: 'shortcuts', selector: { select: { multiple: true, mode: 'list', options: actions.map(opt) } } },
       { name: 'menu', selector: { select: { multiple: true, mode: 'list', options: actions.filter(k => k === 'climate' || !sc.includes(k)).map(opt) } } },
       { name: 'height', selector: { text: {} } },
@@ -51,7 +53,9 @@ class GarageForTeslaCardEditor extends HTMLElement {
     if (!this._hass || !this._config) return;
     if (!this._form) {
       this._form = document.createElement('ha-form');
-      this._form.computeLabel = s => t(this._hass, 'ed_' + ({ device_id: 'device', teslamate_device_id: 'teslamate' }[s.name] || s.name));
+      this._form.computeLabel = s => s.name === 'access_controls'
+        ? t(this._hass, 'menu_title') + ' · ' + t(this._hass, 'ed_car_model')
+        : t(this._hass, 'ed_' + ({ device_id: 'device', teslamate_device_id: 'teslamate' }[s.name] || s.name));
       this._form.computeHelper = s => this._helper(s);
       this._form.addEventListener('value-changed', e => {
         const cfg = Object.assign({}, e.detail.value);
@@ -63,10 +67,12 @@ class GarageForTeslaCardEditor extends HTMLElement {
     }
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h), found = detectEntities(h, dev);
     const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', drive_side: 'lhd', charger: 'plugged', feedback: true }, this._config);
+    const access = ACCESS_KEYS.filter(k => found[k] || data.entities?.[k]);
+    if (access.length && !data.access_controls) data.access_controls = access;
     if (!data.shortcuts) data.shortcuts = DEFAULT_SHORTCUTS.filter(k => found[k]);
     if (data.menu) data.menu = data.menu.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));
     if (!data.menu) data.menu = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && found[k] && !(HIDDEN_BY_DEFAULT.includes(k) && !(k === 'steering_level' && !found.steering_heat)) && !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));
-    this._form.hass = h; this._form.data = data; this._form.schema = this._schema();
+    this._form.hass = h; this._form.data = data; this._form.schema = this._schema(found, access);
   }
 }
 if (!customElements.get('garage-for-tesla-card-editor')) customElements.define('garage-for-tesla-card-editor', GarageForTeslaCardEditor);

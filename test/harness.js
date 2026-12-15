@@ -21,7 +21,7 @@ class HaForm extends HTMLElement {
     const flat = []; for (const f of this._s) f.type === 'grid' ? flat.push(...f.schema) : flat.push(f);
     this.innerHTML = '';
     for (const f of flat) {
-      const w = document.createElement('label'); w.className = 'hf';
+      const w = document.createElement(f.selector?.select?.multiple ? 'div' : 'label'); w.className = 'hf';
       const lab = document.createElement('span'); lab.className = 'hl'; lab.textContent = this.computeLabel ? this.computeLabel(f) : f.name; w.appendChild(lab);
       const sel = f.selector || {}, v = this._d[f.name];
       const set = val => { const d = { ...this._d }; if (val === '' || val == null) delete d[f.name]; else d[f.name] = val; this._d = d; this.dispatchEvent(new CustomEvent('value-changed', { detail: { value: d } })); };
@@ -33,7 +33,12 @@ class HaForm extends HTMLElement {
         el.onchange = () => set(el.value);
       } else if (sel.select && sel.select.multiple) {
         el = document.createElement('div'); el.className = 'hm';
-        el.innerHTML = sel.select.options.map(o => `<span>${(v || []).includes(o.value) ? '☑' : '☐'} ${o.label}</span>`).join('');
+        for (const option of sel.select.options) {
+          const label = document.createElement('label'), input = document.createElement('input');
+          input.type = 'checkbox'; input.checked = (v || []).includes(option.value);
+          input.onchange = () => set(input.checked ? [...(v || []), option.value] : v.filter(k => k !== option.value));
+          label.append(input, ' ' + option.label); el.appendChild(label);
+        }
       } else if (sel.select) {
         el = document.createElement('select');
         el.innerHTML = sel.select.options.map(o => `<option value="${o.value}"${o.value === v ? ' selected' : ''}>${o.label}</option>`).join('');

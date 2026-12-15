@@ -48,6 +48,8 @@ class GarageForTeslaCard extends HTMLElement {
     if (!config) throw new Error(this._t('invalid_config'));
     const mkey = c => c ? [c.car_model, c.model_url, c.model_buffer && c.model_buffer.byteLength].join('|') : '';
     const reload = this._built && mkey(this._config) !== mkey(config);
+    // A confirmation must not outlive the controls it came from.
+    if (this._pending) this._closeConfirm(false);
     this._config = Object.assign({ color: 'pearl_white', theme: 'auto' }, config);
     this._structKey = null;
     if (reload) this._reloadModel();
@@ -99,13 +101,13 @@ class GarageForTeslaCard extends HTMLElement {
       </div></ha-card>`;
     const $ = s => sr.querySelector(s);
     this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('canvas'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
-      status: $('.status'), temps: $('.temps'), alerts: $('.alerts'), tags: $('.tags'), odo: $('.odo'), shortcuts: $('.shortcuts'), tyres: $('.tyres'), menu: $('.menu'),
+      status: $('.status'), temps: $('.temps'), alerts: $('.alerts'), tags: $('.tags'), odo: $('.odo'), shortcuts: $('.shortcuts'), tyres: $('.tyres'), menu: $('.menu'), menuBtn: $('.menubtn'),
       scrim: $('.scrim'), wcs: $('.wcs'), batt1: $('.b1'), toast: $('.toast'), foot: $('.foot') };
     this.$.scrim.querySelector('.no').onclick = () => this._closeConfirm(false);
     this.$.scrim.querySelector('.yes').onclick = () => this._closeConfirm(true);
     this.$.scrim.onclick = e => { if (e.target === this.$.scrim) this._closeConfirm(false); };
     this.$.scrim.addEventListener('keydown', e => { if (e.key === 'Escape') this._closeConfirm(false); });
-    sr.querySelector('.menubtn').onclick = () => this._menu(true);
+    this.$.menuBtn.onclick = () => this._menu(true);
     sr.querySelector('.mscrim').onclick = () => this._menu(false);
     // informações com histórico e linhas do painel do Wall Connector: um só ouvinte (o conteúdo é refeito quando os valores mudam)
     const more = e => { const el = e.target.closest && e.target.closest('[data-mi],[data-id]'); if (el) { e.preventDefault(); this._more(el.dataset.id || this._ent(el.dataset.mi)); } };
@@ -220,6 +222,7 @@ class GarageForTeslaCard extends HTMLElement {
     if (this._scene && !this._scene.failed) { this._scene.setTheme(dark); this._scene.setPaint(paint); this._scene.setInterior(c.interior === 'black' ? 'black' : 'white'); this._scene.setFloorVivid && this._scene.setFloorVivid(!dark && !!bg.vivid); }
 
     if (!this._device || !Object.keys(this._map).length) {
+      this.$.menuBtn.hidden = false; // The menu contains the car setup message.
       if (this._structKey !== 'empty') { this._structKey = 'empty'; this.$.menu.innerHTML = `<div class="empty">${esc(this._t('no_car'))}</div>`; this._feedback(this.$.menu); }
       this.$.name.textContent = c.name || 'Tesla';
       return;
@@ -416,10 +419,14 @@ class GarageForTeslaCard extends HTMLElement {
   }
 
   // ---------- etiquetas 3D ----------
+  _accessHidden(key) {
+    const selected = this._config.access_controls;
+    return Array.isArray(selected) && SLOTS[key]?.accessControl && !selected.includes(key);
+  }
   _buildTags() {
     const box = this.$.tags; box.innerHTML = ''; this._tagEls = [];
     const add = (anchor, key, opts) => {
-      if (!this._ent(key)) return;
+      if (!this._ent(key) || this._accessHidden(key)) return;
       const el = document.createElement('div'); el.className = 'tag' + (opts.round ? ' round' : ''); el.style.setProperty('--h', (opts.h || 34) + 'px');
       el.innerHTML = `<span class="stem"></span><span class="dot"></span><button class="pill"><ha-icon></ha-icon>${opts.round ? '' : '<span class="t"><b></b><small></small></span>'}</button>`;
       const btn = el.querySelector('.pill');
@@ -506,7 +513,7 @@ class GarageForTeslaCard extends HTMLElement {
   // (a climatização nos atalhos deixa no menu só a temperatura)
   _menuKeys() {
     const c = this._config, sc = this._shortcutKeys();
-    const base = Array.isArray(c.menu) ? c.menu.filter(k => SLOTS[k] && this._ent(k)) : Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && this._ent(k) && !this._hiddenByDefault(k));
+    const base = Array.isArray(c.menu) ? c.menu.filter(k => SLOTS[k]?.kind === 'action' && this._ent(k)) : Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && this._ent(k) && !this._hiddenByDefault(k));
     const keys = driverFirst(base.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !sc.includes(k))), this._rhd());
     return this._order ? this._sortBy(keys, this._order.keys) : keys;   // a ordem escolhida pelo utilizador manda
   }
@@ -607,6 +614,11 @@ class GarageForTeslaCard extends HTMLElement {
   _buildMenu() {
     const menu = this.$.menu; this._rows = [];
     const keys = this._menuKeys();
+    this.$.menuBtn.hidden = !keys.length;
+    if (!keys.length) {
+      this._editing = false;
+      this.$.root.classList.remove('menu-open');
+    }
     const title = this._t('menu_title');
     menu.innerHTML = `<span class="grab"></span><div class="mh"><h2>${esc(title)}</h2>${this._editing
       ? `<div class="edit-actions"><button class="mb rs">${esc(this._t('menu_reset'))}</button><button class="mb ok">${esc(this._t('menu_done'))}</button></div></div>`
@@ -766,6 +778,7 @@ class GarageForTeslaCard extends HTMLElement {
 
   // ---------- comandos ----------
   _act(k) {
+    if (this._accessHidden(k)) return;
     const S = SLOTS[k], s = this._st(k), id = this._ent(k); if (!S || !id) return;
     const run = () => {
       switch (S.d) {
