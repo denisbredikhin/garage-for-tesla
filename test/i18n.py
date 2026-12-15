@@ -1,5 +1,6 @@
 """Run after npm run build with python3 -m http.server 8765 at the project root."""
 import json
+import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -13,7 +14,7 @@ for code in ('de', 'fr', 'pt'):
 
 with sync_playwright() as p:
     # The translations and interactions can be tested without a GPU.
-    browser = p.chromium.launch(args=['--disable-webgl'])
+    browser = p.chromium.launch(channel='chrome' if sys.platform == 'win32' else None, args=['--disable-webgl'])
     page = browser.new_page()
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))

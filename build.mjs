@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { copyFileSync, readdirSync, readFileSync } from 'fs';
 
-// Keep translations in the card bundle so HACS only needs one JavaScript file.
+// Keep translations in the card bundle so the Marketplace only needs one JavaScript file.
 const translations = {};
 for (const file of readdirSync('src/translations').sort()) {
   if (!file.endsWith('.json')) continue;

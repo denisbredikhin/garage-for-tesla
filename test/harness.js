@@ -364,6 +364,8 @@ edCss.textContent = `#edpanel{position:fixed;z-index:50;right:16px;top:64px;widt
 body.light #edpanel{background:#fff;color:#1b1d20}body.light #edpanel select,body.light #edpanel input:not([type=checkbox]){background:#fff;color:#111;border-color:#ccc}`;
 document.head.appendChild(edCss); document.body.appendChild(edPanel);
 let edCfg = null, edEl = null;
+// o que só se escolhe no editor mantém-se quando se mexe na barra do protótipo
+const edKeep = () => Object.fromEntries(['access_controls', 'shortcuts', 'menu', 'name', 'height', 'feedback'].filter(k => edCfg && k in edCfg).map(k => [k, edCfg[k]]));
 function showEditor() {
   if (!edEl) {
     edEl = document.createElement('garage-for-tesla-card-editor');
@@ -371,7 +373,7 @@ function showEditor() {
     edPanel.innerHTML = '<h3></h3>'; edPanel.appendChild(edEl);
   }
   edPanel.querySelector('h3').textContent = simText({ pt: 'Editor do cartão', de: 'Karten-Editor', fr: 'Éditeur de carte', en: 'Card editor' });
-  const base = { car_model: card._config.car_model, color: card._config.color, interior: card._config.interior || 'white', theme: card._config.theme, ...(card._config.drive_side ? { drive_side: card._config.drive_side } : {}), ...(card._config.charger ? { charger: card._config.charger } : {}), ...tmCfg() };
+  const base = { car_model: card._config.car_model, color: card._config.color, interior: card._config.interior || 'white', theme: card._config.theme, ...(card._config.drive_side ? { drive_side: card._config.drive_side } : {}), ...(card._config.charger ? { charger: card._config.charger } : {}), ...edKeep(), ...tmCfg() };
   edEl.hass = hass; edEl.setConfig(base);
 }
 if (q.get('ed')) { edPanel.style.display = ''; showEditor(); }
@@ -451,7 +453,7 @@ if (demo) {
   bar();
   const app = document.getElementById('app');
   const apply = () => {
-    card.setConfig({ car_model: C.model, color: C.color, interior: C.interior, theme: C.theme, drive_side: C.ds, charger: C.wc, ...extra, ...tmCfg() });
+    card.setConfig({ car_model: C.model, color: C.color, interior: C.interior, theme: C.theme, drive_side: C.ds, charger: C.wc, ...edKeep(), ...extra, ...tmCfg() });
     const plugged = C.chg !== 'off', charging = C.chg === 'wc' || C.chg === 'sc'; FAST = C.chg === 'sc';
     const chg = charging ? 'charging' : plugged ? 'stopped' : 'disconnected';
     const put = (id, st) => { if (states[id]) states[id] = { ...states[id], state: st }; };
@@ -483,7 +485,7 @@ if (demo) {
   demo.addEventListener('change', async e => {
     const el = e.target, v = el.type === 'checkbox' ? el.checked : el.value;
     switch (el.id) {
-      case 'dLang': LANG = v; push(); bar(); apply(); return;
+      case 'dLang': LANG = v === 'pt' ? 'pt-PT' : v; push(); bar(); apply(); return;
       case 'dModel':
         el.disabled = true; C.model = v;
         if (!MODELS[C.model].colors.includes(C.color)) C.color = MODELS[C.model].colors[0];

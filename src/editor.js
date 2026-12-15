@@ -67,7 +67,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
     }
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h), found = detectEntities(h, dev);
     const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', drive_side: 'lhd', charger: 'plugged', feedback: true }, this._config);
-    const access = ACCESS_KEYS.filter(k => found[k] || data.entities?.[k]);
+    const access = ACCESS_KEYS.filter(k => found[k] || data.entities?.[k] || (k === 'charge_port' && (found.charging || data.entities?.charging)));   // só leitura (TeslaMate): a etiqueta da porta de carga vem do estado da carga
     if (access.length && !data.access_controls) data.access_controls = access;
     if (!data.shortcuts) data.shortcuts = DEFAULT_SHORTCUTS.filter(k => found[k]);
     if (data.menu) data.menu = data.menu.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));

@@ -5,7 +5,7 @@ import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
 
-export const VERSION = '1.9.0';
+export const VERSION = '1.10.0';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
 const modelUrl = m => new URL('./' + m.file, import.meta.url).href;
 const BAD = new Set(['unavailable', 'unknown', '', null, undefined]);
@@ -210,9 +210,6 @@ class GarageForTeslaCard extends HTMLElement {
     if (r.lang !== language) {
       r.lang = language;
       this._structKey = null;
-      const title = this._t('menu_title');
-      this.$.menu.setAttribute('aria-label', title);
-      this.shadowRoot.querySelector('.menubtn span').textContent = title;
       if (this._loadingError) this.$.loading.textContent = this._t(this._loadingError);
       if (this._pending) this._confirm(this._pending.ask, this._pending.run);
     }
@@ -222,8 +219,7 @@ class GarageForTeslaCard extends HTMLElement {
     if (this._scene && !this._scene.failed) { this._scene.setTheme(dark); this._scene.setPaint(paint); this._scene.setInterior(c.interior === 'black' ? 'black' : 'white'); this._scene.setFloorVivid && this._scene.setFloorVivid(!dark && !!bg.vivid); }
 
     if (!this._device || !Object.keys(this._map).length) {
-      this.$.menuBtn.hidden = false; // The menu contains the car setup message.
-      if (this._structKey !== 'empty') { this._structKey = 'empty'; this.$.menu.innerHTML = `<div class="empty">${esc(this._t('no_car'))}</div>`; this._feedback(this.$.menu); }
+      if (this._structKey !== 'empty') { this._structKey = 'empty'; this._menuTitle(false); this.$.menu.innerHTML = `<div class="empty">${esc(this._t('no_car'))}</div>`; this._feedback(this.$.menu); }
       this.$.name.textContent = c.name || 'Tesla';
       return;
     }
@@ -238,7 +234,7 @@ class GarageForTeslaCard extends HTMLElement {
 
   _syncScene() {
     if (!this._scene || this._scene.failed || !this._map) return;
-    const { charging, plugged } = this._chargeInfo();
+    const ci = this._chargeInfo(), { charging, plugged } = ci;
     const ro = (k, r) => this._ent(k) ? this._ok(k) : this._ok(r);   // TeslaMate: sem o comando, o sensor só de leitura
     const cl = ro('climate', 'ro_climate');
     const w = k => { const s = this._ok('tpms_warn_' + k); return !!(s && s.state === 'on'); };
@@ -263,7 +259,8 @@ class GarageForTeslaCard extends HTMLElement {
         : { df: op('door_df'), dr: op('door_dr'), pf: op('door_pf'), pr: op('door_pr') }) });
     // energia adicionada, escrita no chão: a carregar e enquanto o cabo estiver ligado (pedido do Diogo, 24/11/2026)
     const ea = this._num('energy_added');
-    this._scene.setFloorText && this._scene.setFloorText(plugged && ea != null ? '+' + this._fmt(ea, 1) + ' ' + (this._unit('energy_added') || 'kWh') : '');
+    this._scene.setFloorText && this._scene.setFloorText(plugged && ea != null ? '+' + this._fmt(ea, 1) + ' ' + (this._unit('energy_added') || 'kWh') : '',
+      charging && this._accessHidden('charge_port') ? this._power(ci) : '');   // etiqueta da porta de carga escondida: a potência passa para o chão (ideia do Diogo, 15/12/2026)
     // Carregador ao lado do carro (Diogo, 27/11/2026): Wall Connector nas cargas normais, Supercharger V4 nas rápidas.
     // charger: plugged (por omissão, só com o cabo ligado) · always (também o Wall Connector com o cabo enrolado, sem cabo) · off.
     // Luz vermelha do Wall Connector só com o sensor do próprio Wall Connector (entities: wall_connector).
@@ -295,6 +292,7 @@ class GarageForTeslaCard extends HTMLElement {
     return p != null && p > 22;
   }
 
+  _power(ci) { return ci.power != null ? this._fmt(ci.power, ci.power < 10 ? 1 : 0) + ' ' + ci.powerU : ''; }
   _chargeInfo() {
     const cs = this._ok('charging'), cable = this._ok('cable');
     // Tesla Custom: não há sensor do estado da carga; vem no atributo charging_state do sensor do cabo
@@ -386,9 +384,10 @@ class GarageForTeslaCard extends HTMLElement {
     else if ((on && on.state === 'off') || (rs && /^asleep$/i.test(rs.state))) add(this._t('asleep'), 'online', 'ro_state');
     else if (rs && /^offline$/i.test(rs.state)) add(this._t('offline'), 'ro_state');
     else add(this._t('parked'), 'shift', 'online');
-    // TeslaMate (só leitura, sem o cadeado no tejadilho): trancado no estado; destrancado vai para os avisos, a laranja
-    const rl = !this._ent('lock') && this._ok('ro_locked');
-    if (rl && rl.state === 'off') add(this._t('locked'), 'ro_locked');
+    // sem o cadeado no tejadilho (só TeslaMate, ou escondido em access_controls): trancado no estado; destrancado vai para os avisos, a laranja
+    const lk = !this._ent('lock') ? 'ro_locked' : this._accessHidden('lock') ? 'lock' : null, ls = lk && this._ok(lk);
+    const locked = ls && { off: true, locked: true, on: false, unlocked: false }[ls.state];
+    if (locked === true) add(this._t('locked'), lk);
     const loc = this._ok('location');
     if (loc) add(loc.state === 'home' ? this._t('home') : loc.state === 'not_home' ? this._t('away') : this._fs(loc), 'location');
     this._html($.status, `<ha-icon icon="${ci.charging ? 'mdi:ev-station' : loc ? 'mdi:map-marker-outline' : 'mdi:car-outline'}"></ha-icon><span>${bits.join(' <span class="dotsep">·</span> ')}</span>`);
@@ -397,7 +396,7 @@ class GarageForTeslaCard extends HTMLElement {
     this._html($.temps, ti == null && to == null ? '' : `<ha-icon icon="mdi:thermometer"></ha-icon><span>${[ti != null ? this._mi(esc(this._t('inside') + ' ' + this._fmt(ti) + '°'), 'inside_temp') : '', to != null ? this._mi(esc(this._t('outside') + ' ' + this._fmt(to) + '°'), 'outside_temp') : ''].filter(Boolean).join(' <span class="dotsep">·</span> ')}</span>`);
 
     const al = [];
-    if (rl && rl.state === 'on') al.push(`<span class="alert mi"${this._miAttr('ro_locked')}><ha-icon icon="mdi:lock-open-variant"></ha-icon>${esc(this._t('unlocked'))}</span>`);
+    if (locked === false) al.push(`<span class="alert mi"${this._miAttr(lk)}><ha-icon icon="mdi:lock-open-variant"></ha-icon>${esc(this._t('unlocked'))}</span>`);
     const doors = { df: 'seat_fl', pf: 'seat_fr', dr: 'seat_rl', pr: 'seat_rr' };
     let openDoors = 0, firstDoor = ''; for (const k of Object.keys(doors)) { const s = this._ok('door_' + k); if (s && s.state === 'on') { openDoors++; firstDoor ||= 'door_' + k; } }
     if (openDoors) al.push(`<span class="alert mi"${this._miAttr(firstDoor)}><ha-icon icon="mdi:car-door"></ha-icon>${openDoors} ${esc(this._t(openDoors > 1 ? 'doors_open' : 'door_open'))}</span>`);
@@ -451,7 +450,7 @@ class GarageForTeslaCard extends HTMLElement {
     add('frunk', 'frunk', { h: 46, update: cover('frunk', 'frunk', 'mdi:car-select') });
     add('trunk', 'trunk', { h: 112, update: cover('trunk', 'trunk', 'mdi:car-back') });
     const portKey = this._ent('charge_port') ? 'charge_port' : (this._ent('charging') ? 'charging' : null);
-    if (portKey) add('port', portKey, { h: 40, update: (el) => {
+    if (portKey && !this._accessHidden('charge_port')) add('port', portKey, { h: 40, update: (el) => {
       const ci = this._chargeInfo();
       el.querySelector('ha-icon').setAttribute('icon', ci.charging ? 'mdi:lightning-bolt' : ci.plugged ? 'mdi:ev-plug-type2' : 'mdi:ev-plug-type2');
       el.classList.toggle('charging', ci.charging); el.classList.toggle('plugged', ci.plugged && !ci.charging);
@@ -459,7 +458,7 @@ class GarageForTeslaCard extends HTMLElement {
       el.classList.toggle('warn', !ci.charging && !ci.plugged && ((!!pp && pp.state === 'open') || (!!rp && rp.state === 'on')));
       const b = el.querySelector('b'), sm = el.querySelector('small');
       if (ci.charging) {
-        b.textContent = (ci.power != null ? this._fmt(ci.power, ci.power < 10 ? 1 : 0) + ' ' + ci.powerU : this._t('charging_s'));
+        b.textContent = this._power(ci) || this._t('charging_s');
         sm.textContent = '';   // só a potência: o tempo que falta já está no cabeçalho
       } else if (ci.plugged) { b.textContent = this._t(ci.complete ? 'complete' : 'plugged'); sm.textContent = this._t('charge_port'); }
       else if (this._ent('charge_port')) { const p = this._ok('charge_port'); b.textContent = this._t('charge_port'); sm.textContent = p && p.state === 'open' ? this._t('open') : this._t('s_open'); }
@@ -611,15 +610,24 @@ class GarageForTeslaCard extends HTMLElement {
       raf = requestAnimationFrame(loop);
     });
   }
+  // sem comandos no menu, o botão do telemóvel passa a um "i": a folha fica só com as sugestões, os problemas e os créditos dos modelos (que têm de estar sempre acessíveis)
+  _menuTitle(info) {
+    const title = this._t(info ? 'menu_about' : 'menu_title'), b = this.$.menuBtn;
+    this.$.root.classList.toggle('menu-info', info);
+    this.$.menu.setAttribute('aria-label', title); b.setAttribute('aria-label', title);
+    b.querySelector('span').textContent = info ? '' : title;
+    b.querySelector('ha-icon').setAttribute('icon', info ? 'mdi:information-outline' : 'mdi:tune-variant');
+    return title;
+  }
   _buildMenu() {
     const menu = this.$.menu; this._rows = [];
     const keys = this._menuKeys();
-    this.$.menuBtn.hidden = !keys.length;
     if (!keys.length) {
+      if (this._menuHad) this.$.root.classList.remove('menu-open');
       this._editing = false;
-      this.$.root.classList.remove('menu-open');
     }
-    const title = this._t('menu_title');
+    this._menuHad = !!keys.length;
+    const title = this._menuTitle(!keys.length);
     menu.innerHTML = `<span class="grab"></span><div class="mh"><h2>${esc(title)}</h2>${this._editing
       ? `<div class="edit-actions"><button class="mb rs">${esc(this._t('menu_reset'))}</button><button class="mb ok">${esc(this._t('menu_done'))}</button></div></div>`
       : `${keys.length > 1 ? `<button class="ed" aria-label="${esc(this._t('menu_edit'))}" title="${esc(this._t('menu_edit'))}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ''}<button class="x" aria-label="${esc(this._t('close'))}"><ha-icon icon="mdi:close"></ha-icon></button></div>`}`;

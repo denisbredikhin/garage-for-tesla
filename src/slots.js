@@ -63,7 +63,7 @@ export const SLOTS = {
   seat_fl_cool:  { d: 'select', kind: 'info', tk: ['climate_state_seat_fan_front_left'] },
   seat_fr_cool:  { d: 'select', kind: 'info', tk: ['climate_state_seat_fan_front_right'] },
   charge:        { d: 'switch', kind: 'action', tk: ['charge_state_charging_state', 'charge_state_charge_enable_request'], re: /(_charger|_charge|_carregar)$/, icon: 'mdi:ev-station', sec: 'charging' },
-  charge_port:   { d: 'cover', kind: 'action', tk: ['charge_state_charge_port_door_open'], re: /(charger_door|charge_port|porta_de_carregamento)/, icon: 'mdi:ev-plug-type2', sec: 'charging' },
+  charge_port:   { d: 'cover', kind: 'action', accessControl: true, tk: ['charge_state_charge_port_door_open'], re: /(charger_door|charge_port|porta_de_carregamento)/, icon: 'mdi:ev-plug-type2', sec: 'charging' },
   charge_limit:  { d: 'number', kind: 'action', tk: ['charge_state_charge_limit_soc'], re: /(charge_limit|limite_de_carga)$/, icon: 'mdi:battery-charging-80', sec: 'charging' },
   charge_amps:   { d: 'number', kind: 'action', tk: ['charge_state_charge_current_request'], re: /(charging_amps|charge_current|corrente_de_carga)$/, icon: 'mdi:current-ac', sec: 'charging' },
   frunk:         { d: 'cover', kind: 'action', accessControl: true, tk: ['vehicle_state_ft'], re: /(frunk|bagageira_dianteira)$/, icon: 'mdi:car-select', confirm: true, sec: 'access' },
@@ -81,7 +81,7 @@ export const SECTIONS = ['security', 'climate', 'charging', 'access', 'actions']
 export const DEFAULT_SHORTCUTS = ['climate', 'flash', 'honk', 'windows', 'sentry'];
 // comandos que já estão presos ao carro em 3D (não se repetem nos atalhos nem no menu)
 export const ACCESS_KEYS = Object.keys(SLOTS).filter(k => SLOTS[k].accessControl);
-export const TAG_KEYS = [...ACCESS_KEYS, 'charge_port'];
+export const TAG_KEYS = ACCESS_KEYS;
 export const HIDDEN_BY_DEFAULT = ['boombox', 'keyless', 'steering_level'];
 
 export const ACTION_KEYS = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action');

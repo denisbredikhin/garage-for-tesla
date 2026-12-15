@@ -787,6 +787,13 @@ export class CarScene {
     m.rotation.order = 'YXZ'; m.rotation.x = -Math.PI / 2; m.renderOrder = 6; m.visible = false;
     G.ftCv = cv; G.ftTex = tex; G.ftX = (box.min.x + box.max.x) / 2; G.ftZ0 = W / 2 + .2; G.ftH = h; G.ftPlace = ''; G.ftFade = 0; G.ftText = '';   // a 20 cm da carroçaria, centrado no comprimento (pedido do Diogo, 24/11/2026)
     this.scene.add(m);
+    // segunda linha, mais pequena e mais longe do carro: a potência (kW), quando a etiqueta da porta de carga está escondida.
+    const pc = document.createElement('canvas'); pc.width = 2048; pc.height = 384;
+    const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; pt.anisotropy = tex.anisotropy;
+    const pm = G.fpow = new THREE.Mesh(new THREE.PlaneGeometry(w, w * pc.height / pc.width), new THREE.MeshBasicMaterial({ map: pt, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    pm.rotation.order = 'YXZ'; pm.rotation.x = -Math.PI / 2; pm.renderOrder = 6; pm.visible = false;
+    G.fpCv = pc; G.fpTex = pt; G.fpFade = 0; G.fpText = '';
+    this.scene.add(pm);
     if (!G.ftFont) {
       G.ftFont = 'pending';
       try {
@@ -796,11 +803,12 @@ export class CarScene {
       } catch (e) { G.ftFont = 'fail'; }
     }
   }
-  setFloorText(txt) { this.state.floorText = txt || ''; this._floorTextDraw(); }
+  setFloorText(txt, power) { this.state.floorText = txt || ''; this.state.floorPower = power || ''; this._floorTextDraw(); }
   setFloorVivid(v) { this.state.vivid = !!v; this._floorTextDraw(); }   // fundo de cor forte (vermelhos, azuis) no tema claro
   _floorTextDraw(force) {
     const G = this.G; if (!G.ftCv) return;
     const txt = this.state.floorText || '', white = this.state.dark || !!this.state.vivid;
+    this._floorPowerDraw(force || white !== G.ftWhite, white);
     if (!force && txt === G.ftText && white === G.ftWhite) return;
     G.ftText = txt; G.ftWhite = white;
     const cv = G.ftCv, x = cv.getContext('2d');
@@ -814,10 +822,27 @@ export class CarScene {
     }
     G.ftTex.needsUpdate = true;
   }
+  // raio + potência, tudo a verde e com a letra mais grossa: a cor e o raio da bateria a carregar, para não se confundir com a energia (escolha do Diogo, 15/12/2026)
+  _floorPowerDraw(force, white) {
+    const G = this.G, txt = this.state.floorPower || G.fpText;   // ao acabar a carga, o último valor fica até o fade terminar
+    if (!force && txt === G.fpText) return;
+    G.fpText = txt;
+    const cv = G.fpCv, x = cv.getContext('2d'), px = 186;
+    x.clearRect(0, 0, cv.width, cv.height);
+    if (txt) {
+      x.font = `300 ${px}px ${G.ftFont === 'ok' ? '"GFT Inter", ' : ''}-apple-system, "Segoe UI", Roboto, sans-serif`;
+      x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = px * .035;
+      x.fillStyle = x.strokeStyle = white ? '#30d158' : '#12843a';
+      const b = px * 1.05, gap = px * .06, x0 = (cv.width - x.measureText(txt).width - b - gap) / 2, cy = cv.height / 2 + px / 30;
+      x.save(); x.translate(x0 - b * .12, (cv.height - b) / 2); x.scale(b / 24, b / 24); x.fill(new Path2D('M11 15H6L13 1V9H18L11 23V15Z')); x.restore();
+      x.strokeText(txt, x0 + b + gap, cy); x.fillText(txt, x0 + b + gap, cy);
+    }
+    G.fpTex.needsUpdate = true;
+  }
   _floorTextFrame() {
     const G = this.G, m = G.ftext; if (!m) return;
     const now = performance.now(), dt = Math.min(.1, (now - (G.ftT || now)) / 1000); G.ftT = now;
-    const want = this.state.floorText ? 1 : 0;
+    const want = this.state.floorText || this.state.floorPower ? 1 : 0;
     // de que lado está a câmara: esquerda/direita (lados compridos) ou frente/trás (só perto do eixo do carro); com folga para não saltar
     const cx = this.camera.position.x - this.controls.target.x, cz = this.camera.position.z - this.controls.target.z;
     const sideNow = G.ftPlace === 'l' || G.ftPlace === 'r';
@@ -834,6 +859,14 @@ export class CarScene {
     else m.position.set(D[0] > 0 ? B.max.x + .2 + hh : B.min.x - .2 - hh, .007, (B.min.z + B.max.z) / 2);
     m.material.opacity = G.ftFade * (this.state.dark ? .62 : this.state.vivid ? .72 : .5);
     m.visible = m.material.opacity > .003;
+    const pm = G.fpow, pw = this.state.floorPower ? 1 : 0;
+    G.fpFade = pw ? Math.min(1, G.fpFade + dt / .35) : Math.max(0, G.fpFade - dt / .35);
+    if (!pw && !G.fpFade) G.fpText = '';
+    const off = (this.state.floorText ? .48 : 0) * sc;   // sem o sensor dos kWh, a potência fica no lugar deles
+    pm.scale.copy(m.scale); pm.rotation.y = m.rotation.y; pm.position.set(m.position.x + D[0] * off, .007, m.position.z + D[1] * off);
+    pm.material.opacity = G.ftFade * G.fpFade * (this.state.dark ? .8 : .9);
+    pm.visible = pm.material.opacity > .003;
+    if (G.fpFade !== pw) G.animating = true;
     if (G.ftFade !== want || place !== G.ftPlace) G.animating = true;
   }
 
@@ -895,7 +928,10 @@ export class CarScene {
       if (p < 1 && !G.userAt && !this.reduced) {
         const dir = H.dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (1 - e) * 0.55);
         cam.position.copy(H.target).addScaledVector(dir, H.dist * (1 + (1 - e) * 0.35));
-      } else if (p >= 1) G.intro = 0;
+      } else if (p >= 1) {
+        G.intro = 0;
+        if (!G.userAt) cam.position.copy(H.target).addScaledVector(H.dir, H.dist);   // com um arranque lento a animação acaba a meio: a câmara tem de ficar no sítio
+      }
     }
     if (G.userAt && !G.dragging && now - G.userAt > 8000) G.homing = true;
     if (G.homing) {

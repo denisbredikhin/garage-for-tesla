@@ -243,10 +243,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .root.narrow .mscrim{display:block;position:absolute;inset:0;z-index:3;background:rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .3s}
 .root.narrow.menu-open .mscrim{opacity:1;pointer-events:auto}
 .menubtn{display:none}
-.root.narrow .menubtn:not([hidden]){display:flex;position:absolute;top:18px;right:16px;z-index:2;align-items:center;gap:6px;height:40px;padding:0 14px 0 11px;border-radius:99px;
+.root.narrow .menubtn{display:flex;position:absolute;top:18px;right:16px;z-index:2;align-items:center;gap:6px;height:40px;padding:0 14px 0 11px;border-radius:99px;
   font-size:14px;font-weight:600;color:var(--fg);background:var(--chip);border:1px solid var(--chip-b);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 .stage.vivid .menubtn{color:#000}
 .root.narrow .menubtn ha-icon{--mdc-icon-size:18px}
+/* sem comandos: botão redondo com "i" e folha só com a altura do conteúdo */
+.root.narrow.menu-info .menubtn{width:40px;padding:0;gap:0;justify-content:center}
+.root.narrow.menu-info .menubtn ha-icon{--mdc-icon-size:20px}
+.root.narrow.menu-info .menu{height:auto;max-height:80%}
 .root.narrow .hdr{left:20px;top:20px} .root.narrow .hdr .name{font-size:28px}
 .root.narrow .foot{grid-template-columns:1fr 1fr;padding:0 20px 18px}
 .root.narrow .shortcuts{grid-column:1 / -1;grid-row:1;gap:8px}
