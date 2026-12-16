@@ -208,14 +208,15 @@ const mkTM = () => {
 };
 
 const states = {}, entities = {};
+const T0 = new Date(Date.now() - 36e5).toISOString();   // estados iniciais: mudaram há uma hora (o cartão compara a hora dos bancos com a do clima)
 function setup() {   // (re)cria as entidades da integração escolhida
   for (const k in states) delete states[k]; for (const k in entities) delete entities[k];
   if (INTEG !== 'teslamate') for (const [id, tk, st, attrs] of mkE()) {
-    states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: '', last_updated: '' };
+    states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: T0, last_updated: T0 };
     entities[id] = { entity_id: id, device_id: DEV, translation_key: tk, platform: CUSTOM ? 'tesla_custom' : INTEG === 'fleet_tm' ? 'tesla_fleet' : 'tessie' };
   }
   if (INTEG === 'teslamate' || INTEG === 'fleet_tm') for (const [id, st, attrs] of mkTM()) {
-    states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: '', last_updated: '' };
+    states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: T0, last_updated: T0 };
     entities[id] = { entity_id: id, device_id: TM, platform: 'mqtt' };
   }
 }
@@ -226,7 +227,7 @@ function setupWC() {
   if (WCD === '0') return;
   const cs = states['sensor.' + P + 'a_carregar'] || states['sensor.' + TP + 'charging_state'], cb = states['binary_sensor.' + P + 'charger'];
   const on = String(cs ? cs.state : cb ? cb.attributes.charging_state : 'disconnected').toLowerCase(), ch = on === 'charging' && !FAST, plug = on !== 'disconnected' && !FAST, tri = WCD === '3';
-  const add = (o, tk, st, u, dc) => { const id = 'sensor.' + WCP + o; states[id] = { entity_id: id, state: String(st), attributes: u ? { unit_of_measurement: u, device_class: dc } : {}, last_changed: '', last_updated: '' }; entities[id] = { entity_id: id, device_id: 'dev_wc', translation_key: tk, platform: 'tesla_wall_connector' }; };
+  const add = (o, tk, st, u, dc) => { const id = 'sensor.' + WCP + o; states[id] = { entity_id: id, state: String(st), attributes: u ? { unit_of_measurement: u, device_class: dc } : {}, last_changed: T0, last_updated: T0 }; entities[id] = { entity_id: id, device_id: 'dev_wc', translation_key: tk, platform: 'tesla_wall_connector' }; };
   add('estado', 'status', ch ? 'charging' : plug ? 'connected' : 'not_connected');
   add('energia_da_sessao', 'session_energy_wh', ch ? '22.4' : '24.81', 'kWh', 'energy'); add('energia', 'energy_kwh', '6155.21', 'kWh', 'energy');
   add('temperatura_da_pcb', 'pcba_temp_c', ch ? '38.6' : '25.1', '°C', 'temperature'); add('temperatura_da_pega', 'handle_temp_c', ch ? '31.2' : '21.2', '°C', 'temperature'); add('temperatura_do_mcu', 'mcu_temp_c', ch ? '45.3' : '32.3', '°C', 'temperature');
@@ -291,7 +292,7 @@ function push() {
     callService: async (d, s, data) => {
       log.push([d, s, data]); await new Promise(r => setTimeout(r, 500));
       const id = data.entity_id, cur = states[id]; if (!cur) return;
-      const set = v => { states[id] = { ...cur, state: v }; };
+      const set = v => { states[id] = { ...cur, state: v, last_changed: v === cur.state ? cur.last_changed : new Date().toISOString() }; };
       if (d === 'lock') set(s === 'lock' ? 'locked' : 'unlocked');
       if (d === 'switch') set(s === 'turn_on' ? 'on' : 'off');
       if (d === 'cover') {

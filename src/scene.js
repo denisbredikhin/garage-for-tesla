@@ -185,13 +185,22 @@ export class CarScene {
     };
     for (const [k, f] of Object.entries(this.opts.anchors || {})) if (G.anchors[k]) G.anchors[k].p = P(...f);
     const boxOf = name => { const list = mats[name]; if (!list || !list.length) return null; const b = new THREE.Box3(); list.forEach(o => b.expandByObject(o)); return b; };
-    const hb = boxOf('HeadLight'), tb = boxOf('TailLight');
+    // brilho das luzes: à altura dos faróis/farolins dos lados, sem contar com as luzes do para-choques nem com a 3.ª luz de travão
+    // (no Model S o brilho de trás ficava alto demais e no Model Y 2020–2024 baixo demais; reparo do Diogo, 16/12/2026)
+    const lampBox = name => {
+      const b = new THREE.Box3(), w = new THREE.Vector3(); let n = 0;
+      (mats[name] || []).forEach(o => { const p = o.geometry.attributes.position, ix = o.geometry.index, c = ix ? ix.count : p.count; for (let i = 0; i < c; i++) { w.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld); const fy = (w.y - box.min.y) / H, fz = (w.z - box.min.z) / W; if (fy > .42 && fy < .78 && (fz < .3 || fz > .7)) { b.expandByPoint(w); n++; } } });
+      return n ? b : boxOf(name);
+    };
+    const hb = lampBox('HeadLight'), tb = lampBox('TailLight');
     const hy = hb ? (hb.min.y + hb.max.y) / 2 : box.min.y + .55 * H, hx = hb ? hb.max.x : box.max.x - .05;
     const ty = tb ? (tb.min.y + tb.max.y) / 2 : box.min.y + .7 * H, tx = tb ? tb.min.x : box.min.x + .05;
     const hz = [box.min.z + .17 * W, box.max.z - .17 * W], tz = [box.min.z + .14 * W, box.max.z - .14 * W];
     const spr = (color, scale) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([[0, 'rgba(255,255,255,1)'], [.25, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']]), color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(scale); scene.add(s); return s; };
-    G.glows.head = hz.map(z => { const s = spr(0xfff2d6, .9); s.position.set(hx, hy, z); return s; });
-    G.glows.headHalo = hz.map(z => { const s = spr(0xfff0d0, 1.5); s.position.set(hx + .05, hy, z); return s; });
+    // opts.headGlow: centro do farol [x, y, distância ao lado], em frações do carro (modelos em que o farol recua muito para o lado)
+    const hg = this.opts.headGlow, hp = hg ? [box.min.z + hg[2] * W, box.max.z - hg[2] * W].map(z => new THREE.Vector3(box.min.x + hg[0] * L, box.min.y + hg[1] * H, z)) : hz.map(z => new THREE.Vector3(hx, hy, z));
+    G.glows.head = hp.map(p => { const s = spr(0xfff2d6, .9); s.position.copy(p); return s; });
+    G.glows.headHalo = hp.map(p => { const s = spr(0xfff0d0, 1.5); s.position.copy(p); s.position.x += .05; return s; });
     G.glows.tail = tz.map(z => { const s = spr(0xff2a2a, .7); s.position.set(tx, ty, z); return s; });
     G.glows.headN = hz.map(z => new THREE.Vector3(1, 0, Math.sign(z) * 1.2).normalize());
     G.glows.tailN = tz.map(z => new THREE.Vector3(-1, 0, Math.sign(z) * 1.2).normalize());
@@ -239,7 +248,7 @@ export class CarScene {
     const pd = G.portDot = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([[0, 'rgba(255,255,255,1)'], [.35, 'rgba(255,255,255,.9)'], [.6, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,0)']]), color: 0xff8a00, transparent: true, opacity: 0, depthWrite: false, depthTest: false, toneMapped: false }));
     // posição a partir do próprio modelo: a ponta de fora do farolim traseiro esquerdo (o ponto mais à esquerda dele)
     let tip = null; (mats['TailLight'] || []).forEach(o => { const p = o.geometry.attributes.position, w = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (!tip || w.z < tip.z) tip = w.clone(); } });
-    if (tip) G.anchors.port.p.copy(tip).add(new THREE.Vector3(-.015, 0, .012));
+    if (tip && !(this.opts.anchors || {}).port) G.anchors.port.p.copy(tip).add(new THREE.Vector3(-.015, 0, .012));
     pd.scale.setScalar(.08); pd.position.copy(G.anchors.port.p); pd.renderOrder = 7; scene.add(pd);
     // bagageira aberta: o mesmo ponto laranja, no sítio da etiqueta
     const td = G.trunkDot = pd.clone(); td.material = pd.material.clone(); td.position.copy(G.anchors.trunk.p); scene.add(td);   // desenhado por cima do farolim (sem teste de profundidade)
@@ -347,9 +356,10 @@ export class CarScene {
       const { find, F, comp } = islands(o);
       const parts = split(o, (a, b, c) => {
         const cx = (F[a * 3] + F[b * 3] + F[c * 3]) / 3, cy = (F[a * 3 + 1] + F[b * 3 + 1] + F[c * 3 + 1]) / 3, cz = (F[a * 3 + 2] + F[b * 3 + 2] + F[c * 3 + 2]) / 3;
-        if (cx < .14 || cx > .84 || cy < .2) return null;   // fora do habitáculo (no Model 3 2024+ o mesmo material tem partes dos faróis)
+        if (cx < (this.opts.seatMin || .14) || cx > .84 || cy < .2) return null;   // fora do habitáculo (no Model 3 2024+ o mesmo material tem partes dos faróis)
         const ib = comp.get(find(a)), front = (ib.lo[0] + ib.hi[0]) / 2 > cut, m = front ? .04 : .08;
-        return cz < .5 - m ? (front ? 'fl' : 'rl') : cz > .5 + m ? (front ? 'fr' : 'rr') : null;
+        const sz = this.opts.seatWhole ? (ib.lo[2] + ib.hi[2]) / 2 : cz;   // seatWhole: cada banco é uma peça só (sem isto, a borda do lugar do meio atrás acendia aos dentes)
+        return sz < .5 - m ? (front ? 'fl' : 'rl') : sz > .5 + m ? (front ? 'fr' : 'rr') : null;
       });
       for (const [k, m] of Object.entries(parts)) {
         if (seatName === 'Seats') m.userData.seatMat = m.material;   // o interior branco/preto muda a cor neste material
@@ -453,6 +463,7 @@ export class CarScene {
           // uma porta inteira (fica com a cor toda) ou as duas portas coladas na mesma ilha (divide pelo pilar)
           kind.set(r, c.x0 < R.door[1] - .03 && c.x1 > R.door[1] + .03 ? 'door' + side : (cx > R.door[1] ? 'front' : 'rear') + side);
         }
+        else if (R.doorTop && cy > R.doorTop[2] && (cz < .3 || cz > .7) && c.x0 > R.doorTop[0] && c.x1 < R.doorTop[1]) kind.set(r, 'rear' + (cz < .5 ? 'L' : 'R'));   // portas falcão: a faixa do tejadilho abre com a porta de trás
         else kind.set(r, '');
       }
       let sx = null;   // doorSplit 'mesh': as duas portas vêm coladas na mesma ilha, mas cada uma é uma peça própria na malha; divide pela peça e não por uma linha reta no pilar

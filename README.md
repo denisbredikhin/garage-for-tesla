@@ -85,7 +85,7 @@ type: custom:garage-for-tesla-card
 device_id: 0123456789abcdef          # optional, first Tesla car found if empty
 teslamate_device_id: fedcba987654321 # optional, the TeslaMate car: information comes from it (see TeslaMate above)
 name: K.I.T.T.                       # optional, defaults to the device name
-car_model: model3_highland           # model3_highland, model3_classic, modely_juniper, modely_classic, models_palladium
+car_model: model3_highland           # model3_highland, model3_classic, modely_juniper, modely_classic, models_palladium, modelx_classic
 color: pearl_white                   # only colours that exist for the chosen model (see below)
 interior: white                      # white or black
 theme: auto                          # auto (follow HA), light, dark
@@ -113,6 +113,7 @@ Models and colours (only real factory colours for each one):
 | `modely_juniper` | Model Y (2025+) | `pearl_white`, `stealth_grey`, `quicksilver`, `diamond_black`, `solid_black`, `ultra_red`, `glacier_blue`, `deep_blue`, `marine_blue`, `frost_blue`, `coastal_blue` |
 | `modely_classic` | Model Y (2020–2024) | `pearl_white`, `midnight_silver`, `stealth_grey`, `quicksilver`, `solid_black`, `deep_blue`, `red_multicoat`, `ultra_red`, `midnight_cherry` |
 | `models_palladium` | Model S (2021+) | `pearl_white`, `midnight_silver`, `stealth_grey`, `lunar_silver`, `solid_black`, `deep_blue`, `frost_blue`, `red_multicoat`, `ultra_red` |
+| `modelx_classic` | Model X (2016–2020) | `pearl_white`, `midnight_silver`, `silver_metallic`, `titanium`, `solid_black`, `obsidian_black`, `deep_blue`, `red_multicoat` |
 
 Control keys (for `shortcuts:`, `menu:` and `entities:`): `lock, sentry, valet, climate, defrost, steering_heat, steering_level, seat_fl, seat_fr, seat_rl, seat_rr, charge, charge_port, charge_limit, charge_amps, frunk, trunk, windows, flash, honk, wake, homelink, boombox, keyless`.
 
@@ -190,6 +191,7 @@ You can also [open the forms here](https://github.com/diogopires21-alt/garage-fo
 - Model Y (2025+): ["2025 Tesla Model Y"](https://sketchfab.com/3d-models/2025-tesla-model-y-619601e7800d418da5922c4fa7833f74) by **BloxBloger**, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). **Non-commercial use only**: you can use it freely at home, but not in anything sold or used commercially.
 - Model Y (2020–2024): ["Tesla Model Y 2021"](https://sketchfab.com/3d-models/tesla-model-y-2021-c0a86cac582d4b33aba0fb1b1912d970) by **763468712**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: paint holes and inward-facing panels fixed, glass made see-through, a centre screen added, and the mesh simplified.
 - Model S (2021+): ["Tesla Model S Plaid"](https://sketchfab.com/3d-models/tesla-model-s-plaid-9de8855fae324e6cbbb83c9b5288c961) by **Lals**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: parts sorted into paint, glass, lights, wheels, seats and trim (it came all in one colour), glass made see-through and the paint smoothed.
+- Model X (2016–2020): ["TESLA MODEL X (Part 1)"](https://sketchfab.com/3d-models/tesla-model-x-part-1-b69c8d8f607e4822b93eaf277bd36588) by **Number1FanGuy98**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: new materials and colours (it came all in black), hidden duplicate faces removed and the mesh simplified.
 
 Other:
 

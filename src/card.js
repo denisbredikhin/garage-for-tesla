@@ -5,7 +5,7 @@ import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
 
-export const VERSION = '1.11.0';
+export const VERSION = '1.12.0';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
 const modelUrl = m => new URL('./' + m.file, import.meta.url).href;
 const BAD = new Set(['unavailable', 'unknown', '', null, undefined]);
@@ -253,13 +253,17 @@ class GarageForTeslaCard extends HTMLElement {
     const LV = { off: 0, low: 1, medium: 2, med: 2, high: 3, '0': 0, '1': 1, '2': 2, '3': 3, 'heat low': 1, 'heat medium': 2, 'heat high': 3 }; // Heat …: Tesla Custom com bancos ventilados
     const lvl = k => { const x = this._ok(k); return x ? LV[String(x.state).toLowerCase()] || 0 : 0; };
     // ventilação: "Cool …" na mesma entidade (Tesla Custom) ou a entidade à parte ligada (Tessie/Teslemetry)
-    const cool = k => { const x = this._ok(k), y = this._ok(k + '_cool'); return !!((x && /^cool /i.test(x.state)) || (y && String(y.state).toLowerCase() !== 'off')); };
-    // com o carro desligado (AC desligado e sem estar a andar) nada aquece, mas as integrações guardam o último estado do volante e dos bancos
-    // (reparo do Diogo, 10/12/2026: o volante ficava a piscar depois da viagem)
-    const gear = this._ok('shift'), idle = !!cl && cl.state === 'off' && !(gear && /^[drn]$/i.test(gear.state));
-    const heat = k => idle ? 0 : lvl(k), vent = k => !idle && cool(k);
+    const cool = k => { const x = this._ok(k), y = this._ok(k + '_cool'); return !!((x && /^cool /i.test(x.state) && live(x)) || (y && String(y.state).toLowerCase() !== 'off' && live(y))); };
+    // depois da viagem as integrações guardam o último estado do volante e dos bancos (reparo do Diogo, 10/12/2026: o volante ficava a piscar).
+    // Mas dá para aquecer um banco sem ligar o AC (reparo dele, 16/12/2026). Por isso, com o AC desligado só conta se o carro estiver a andar,
+    // se houver alguém lá dentro, ou se foi ligado depois de o AC se desligar (3 s de folga: ao arrancar o HA tudo muda quase ao mesmo tempo)
+    const gear = this._ok('shift'), user = this._ok('user_present'), onl = this._ok('online'), rst = this._ok('ro_state');
+    const inUse = !cl || cl.state !== 'off' || !!(gear && /^[drn]$/i.test(gear.state)) || !!(user && user.state === 'on');
+    const asleep = !!((onl && onl.state === 'off') || (rst && /^asleep$/i.test(rst.state)));
+    const live = x => inUse || (!asleep && Date.parse(x.last_changed) > Date.parse(cl.last_changed) + 3e3);
+    const heat = k => { const x = this._ok(k); return x && live(x) ? lvl(k) : 0; }, vent = cool;
     const sh = this._ok('steering_heat'), sl = this._ok('steering_level');
-    const steerHeat = !idle && !!((sh && sh.state === 'on') || (sl && lvl('steering_level') > 0));
+    const steerHeat = !!((sh && sh.state === 'on' && live(sh)) || (sl && lvl('steering_level') > 0 && live(sl)));
     this._scene.setCarState({ sentry: !!(se && se.state === 'on'), charging, plugged: !!plugged, climate: !!(cl && cl.state !== 'off'), tpmsWarn: { fl: w('fl'), fr: w('fr'), rl: w('rl'), rr: w('rr') },
       seatHeat: { fl: heat('seat_fl'), fr: heat('seat_fr'), rl: heat('seat_rl'), rr: heat('seat_rr') }, seatCool: { fl: vent('seat_fl'), fr: vent('seat_fr') }, steerHeat,
       // df/dr/pf/pr da Tesla são do condutor/passageiro; a cena pinta df/dr à esquerda e pf/pr à direita, por isso em RHD trocam

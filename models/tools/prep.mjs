@@ -3,13 +3,13 @@
 //  - dá nomes fixos aos materiais que o cartão usa (Paint, Glass, Tyre, Rim, HeadLight, TailLight, RearLightBar, Seats)
 //  - separa peças que estão misturadas no mesmo material (faróis da frente, bancos)
 //  - comprime (meshopt) e tira o que não é usado
-// uso: node models/tools/prep.mjs <m3_classic|my_juniper|my_classic|ms_plaid> <entrada.glb> <saída.glb>
+// uso: node models/tools/prep.mjs <m3_classic|my_juniper|my_classic|ms_plaid|mx_2016> <entrada.glb> <saída.glb>
 // m3_classic: depois correr  node models/tools/drop.mjs <saída.glb> <saída.glb> --suporte BlackWash  (tira o suporte da matrícula)
 //             e por fim  node models/tools/m3classic-front.mjs <saída.glb> <saída.glb>  (grelha preta da frente)
 import { NodeIO, getBounds, PropertyType } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRMaterialsTransmission } from '@gltf-transform/extensions';
-import { dedup, prune, meshopt, weld } from '@gltf-transform/functions';
-import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
+import { dedup, prune, meshopt, weld, simplifyPrimitive } from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 
 const [key, inFile, outFile] = process.argv.slice(2);
 
@@ -23,6 +23,11 @@ const seatIsland = (lo, hi) => lo[0] >= .22 && hi[0] <= .62 && lo[2] >= .12 && h
 const inHL = (lo, hi) => lo[0] > .86 && lo[1] > .4 && hi[1] < .57 && (hi[2] < .31 || lo[2] > .69);
 const inYoke = (lo, hi) => lo[0] > .56 && hi[0] < .6 && lo[1] > .52 && hi[1] < .66 && lo[2] > .23 && hi[2] < .42;   // volante (sem a coluna)
 const inTL = (lo, hi) => hi[0] < .16 && lo[1] > .45 && hi[1] < .75 && (hi[2] < .35 || lo[2] > .65);   // farolim
+
+// Model X: peças das rodas (parafusos, válvulas), volante e bancos (três filas)
+const inWheelMX = (lo, hi) => hi[1] < .36 && (hi[2] < .14 || lo[2] > .86) && hi[0] < .9;
+const inSteerMX = (lo, hi) => lo[0] > .57 && hi[0] < .63 && lo[1] > .5 && hi[1] < .76 && lo[2] > .23 && hi[2] < .43;
+const inSeatMX = (lo, hi) => lo[0] > .11 && hi[0] < .605 && lo[1] > .28 && hi[1] < .87 && lo[2] > .18 && hi[2] < .82 && !(lo[2] > .38 && hi[2] < .62 && lo[0] > .44);   // a última condição tira a consola
 
 const CFG = {
   m3_classic: {
@@ -109,6 +114,41 @@ const CFG = {
       Seats: { color: [.85, .84, .8, 1], m: 0, r: .55 }, Paint: { color: [.9, .9, .9, 1], m: .1, r: .3 },
     },
   },
+  mx_2016: {   // Model X (2016–2020) — "TESLA MODEL X (Part 1)" de Number1FanGuy98 (Sketchfab, CC BY 4.0); vem todo preto, com as peças bem separadas por material
+    fresh: true,   // materiais novos (sem brilho próprio nem transparências do original), vistos dos dois lados
+    drop: ['Color_M08', 'edge_color303030255'],   // avesso de todas as chapas (repete o carro inteiro a preto) e linhas soltas
+    // frações do carro orientado: x 0 trás → 1 frente, y 0 chão → 1 tejadilho, z 0 esquerda → 1 direita
+    assign: {
+      Color_M00: 'Paint', Color_A05_1: 'Paint',   // chapa e aileron
+      lob_steklo__spec: 'Glass', Matte__73000000: 'GlassLamp', Color_A05_2: 'GlassTail', Matte__91330000: 'GlassTail',
+      vehiclelights2: lo => lo[1] < .4 ? 'LampLow' : 'HeadLight',   // as tiras de baixo à parte: o cartão põe o brilho dos faróis a meia altura desta peça
+      vehiclelights4: 'LampChrome', Matte__FF333333: 'LampHousing',
+      vehiclelights1: 'TailLight', Matte__FF999999: 'TailLight', Matte__FF202020: 'TailHousing', Matte__FF660000: 'TailHousing', Matte__CC330000: 'TailHousing', Matte__FF330000: 'Reflector',
+      rightflash__spec: lo => lo[0] < .5 ? 'TailLight' : 'LampChrome', leftflash__spec: lo => lo[0] < .5 ? 'TailLight' : 'LampChrome',
+      material_44: 'Tyre', Matte__FFFFFF1: 'Rim', b_rim__env_3_spe: lo => lo[1] < .4 ? 'Rim' : 'Black',   // jantes e tampões do centro; peças nos guarda-lamas
+      Matte__FF7D7D7D: (lo, hi) => inWheelMX(lo, hi) ? 'Rim' : 'Badge', Matte__FF20201: (lo, hi) => inWheelMX(lo, hi) ? 'Rim' : 'Black',   // parafusos e válvulas das jantes
+      Snow_1: 'Brake', Red_Glass_1: 'Brake', Charcoal_1: 'Brake', DarkGray: 'Brake',
+      DarkRed: 'Caliper', Color_A01_1: 'Caliper', Color_A01_3: 'Caliper', Red_Glass_6: 'Caliper', Red_Glass_2: 'Caliper', Black: 'Caliper', LightGray: 'Caliper',
+      Matte__FF66661: lo => lo[0] > .83 ? 'LampHousing' : 'Chrome', Matte__FF666666: 'Chrome', Matte__FF66717D: 'Mirror',   // caixa dos faróis; puxadores, frisos e contorno dos vidros
+      Matte__FF0B0B0B: 'Cladding', Color_M09: 'Under', Matte__FFFFFFFF: 'Jamb', Matte__FF090909: 'Black', Matte__FF000000: 'Black', Matte__FF050505: 'Black', Matte__FF000000_29: 'Black', Matte__FFCCCCCC: 'Black',
+      alck6__spec: (lo, hi) => inSteerMX(lo, hi) ? 'Wheel' : inSeatMX(lo, hi) ? 'Seats' : 'interior',
+      b_fabric__spec: (lo, hi) => inSteerMX(lo, hi) ? 'Wheel' : 'interior',   // costas e bases dos bancos, topo do tablier
+      d_fabric__spec: 'interior', g_seat__spec: 'interior', d_carpet__spec: 'interior', Matte__FF070707: 'interior', d_buttons__spec: 'interior', d_paddle__spec: 'interior', alcantara__spec: 'interior',
+      Matte__FF99991: 'Chrome', Matte__FFCC99CC: 'Black', Matte__FFFFFFFF_40: 'Black', carbon_normal_sp: 'InteriorDecor', d_dash__spec: 'Screen',
+    },
+    simplify: { Brake: .12, Caliper: .25, Tyre: .5, Jamb: .5, interior: .6, Black: .6 },   // peças com detalhe a mais para o tamanho com que se veem
+    tweak: {
+      Paint: { color: [.9, .9, .9, 1], m: .1, r: .3 }, Glass: { color: [.01, .02, .03, .4], m: .05, r: 0 },
+      GlassLamp: { color: [.03, .03, .035, .22], m: .1, r: 0 }, GlassTail: { color: [.35, .01, .01, .45], m: .1, r: 0 },
+      HeadLight: { color: [.9, .9, .92, 1], m: .2, r: .2 }, LampHousing: { color: [.07, .07, .075, 1], m: .75, r: .3 }, LampChrome: { color: [.72, .72, .74, 1], m: 1, r: .12 },
+      LampLow: { color: [.8, .8, .82, 1], m: .2, r: .2 }, TailLight: { color: [.42, .01, .01, 1], m: .3, r: .2 }, TailHousing: { color: [.09, .01, .01, 1], m: .7, r: .3 }, Reflector: { color: [.25, 0, 0, 1], m: .3, r: .3 },
+      Rim: { color: [.42, .43, .45, 1], m: .85, r: .3 }, Tyre: { color: [.06, .06, .06, 1], m: 0, r: .85 },
+      Brake: { color: [.25, .25, .26, 1], m: .8, r: .4 }, Caliper: { color: [.12, .12, .13, 1], m: .5, r: .4 },
+      Chrome: { color: [.75, .75, .76, 1], m: 1, r: .18 }, Badge: { color: [.8, .8, .8, 1], m: 1, r: .15 }, Mirror: { color: [.85, .85, .85, 1], m: 1, r: .05 },
+      Black: { color: [.02, .02, .02, 1], m: .2, r: .3 }, Cladding: { color: [.035, .035, .037, 1], m: 0, r: .6 }, Under: { color: [.015, .015, .015, 1], m: 0, r: .9 }, Jamb: { color: [.02, .02, .02, 1], m: 0, r: .7 },
+      Seats: { color: [.85, .84, .8, 1], m: 0, r: .55 }, Wheel: { color: [.03, .03, .03, 1], m: 0, r: .5 }, interior: { color: [.03, .03, .03, 1], m: 0, r: .6 }, InteriorDecor: { color: [.08, .08, .085, 1], m: .3, r: .35 }, Screen: { color: [.012, .013, .016, 1], m: .1, r: .12 },
+    },
+  },
 }[key];
 if (!CFG) throw new Error('modelo desconhecido: ' + key);
 
@@ -161,11 +201,13 @@ const islandsOf = (node, prim) => {
   for (let t = 0; t < idx.getCount(); t += 3) box.get(find(idx.getScalar(t))).t++;
   return { find, box, idx };
 };
-const matFor = (src, name) => { name = name.split('#')[0]; return byName(name) || src.clone().setName(name); };   // 'Mat#grupo': mesmo material, peça (primitivo) à parte
+const made = new Map();   // CFG.fresh: materiais criados de novo (um material do original pode ter o mesmo nome)
+const matFor = (src, name) => { name = name.split('#')[0]; if (CFG.fresh) return made.get(name) || made.set(name, doc.createMaterial(name).setDoubleSided(true)).get(name); return byName(name) || src.clone().setName(name); };   // 'Mat#grupo': mesmo material, peça (primitivo) à parte
+const orig = CFG.fresh ? new Map(root.listMaterials().map(m => [m, m.getName()])) : null; if (orig) for (const m of orig.keys()) m.setName('orig:' + m.getName());
 for (const [from, to] of Object.entries(CFG.assign || {})) {
-  if (!byName(from)) throw new Error('falta ' + from); const count = {};
+  const fromName = (orig ? 'orig:' : '') + from; if (!byName(fromName)) throw new Error('falta ' + from); const count = {};
   for (const node of root.listNodes()) for (const p of [...(node.getMesh()?.listPrimitives() || [])]) {
-    const src = p.getMaterial(); if (src?.getName() !== from) continue;   // pelo nome: alguns modelos têm dois materiais com o mesmo nome (um sem uso)
+    const src = p.getMaterial(); if (src?.getName() !== fromName) continue;   // pelo nome: alguns modelos têm dois materiais com o mesmo nome (um sem uso)
     if (typeof to === 'string') { p.setMaterial(matFor(src, to)); count[to] = (count[to] || 0) + p.getIndices().getCount() / 3; continue; }
     const { find, box, idx } = islandsOf(node, p), groups = {};
     for (let t = 0; t < idx.getCount(); t += 3) { const b = box.get(find(idx.getScalar(t))), name = to(b.lo, b.hi, b.t); (groups[name] ||= []).push(idx.getScalar(t), idx.getScalar(t + 1), idx.getScalar(t + 2)); }
@@ -356,6 +398,15 @@ for (const name of process.env.NOSMOOTH ? [] : CFG.smooth || []) {   // NOSMOOTH
 for (const [name, t] of Object.entries(CFG.tweak || {})) {
   const m = byName(name); if (!m) { console.warn('sem material', name); continue; }
   if (t.color) { m.setBaseColorFactor(t.color); if (t.color[3] < 1) m.setAlphaMode('BLEND'); } if (t.m !== undefined) m.setMetallicFactor(t.m); if (t.r !== undefined) m.setRoughnessFactor(t.r);   // cor com transparência → BLEND (o Model Y 2020–2024 vinha com os vidros opacos)
+}
+
+if (orig) for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives()) if (orig.has(p.getMaterial())) console.warn('sem destino:', p.getMaterial().getName());
+
+// CFG.simplify: menos triângulos nas peças com detalhe a mais (material → fração que fica)
+if (CFG.simplify) {
+  await MeshoptSimplifier.ready; await doc.transform(weld()); const n = p => p.getIndices().getCount() / 3; let a = 0, b = 0;
+  for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives()) { a += n(p); const r = CFG.simplify[p.getMaterial()?.getName()]; if (r) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: r, error: .003, lockBorder: false }); b += n(p); }
+  console.log('triângulos', Math.round(a), '→', Math.round(b));
 }
 
 await doc.transform(dedup({ propertyTypes: ['Accessor', 'Mesh', 'Texture'] }), prune(), ...(process.env.NOCOMP ? [] : [meshopt({ encoder: MeshoptEncoder, level: 'medium' })]));

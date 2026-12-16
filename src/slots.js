@@ -32,6 +32,7 @@ export const SLOTS = {
   speed:         { d: 'sensor', kind: 'info', tk: ['drive_state_speed'], re: /(_speed|velocidade)$/, tm: ['speed'] },
   location:      { d: 'device_tracker', kind: 'info', tk: ['location'], re: /(location|localizacao)$/, not: /(route|rota|origin|destination)/, tm: ['location'] },
   online:        { d: 'binary_sensor', kind: 'info', tk: ['state'], re: /(_online|_status|_estado)$/ },
+  user_present:  { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_is_user_present'], re: /(user_present|utilizador_presente)$/, tm: ['is_user_present'] },   // alguém dentro do carro
   update:        { d: 'update', kind: 'info', tk: ['update'], re: /(software_update|_update|atualizacao)$/, tm: ['update'] },
   door_df:       { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_df'], tm: ['driver_front_door_open'] },
   door_dr:       { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_dr'], tm: ['driver_rear_door_open'] },
@@ -128,6 +129,14 @@ export const MODELS = {
     scene: { trimName: null, regions: { door: [.24, .455, .69], frunkX: .72, trunkX: .17, doorMin: 150, hoodY: .5, doorSplit: 'mesh' }, steer: { mat: 'Yoke', box: [0, 1, 0, 1, 0, 1], min: 1 }, seatSplit: .41 },
     credit: { title: 'Tesla Model S Plaid', author: 'Lals', url: 'https://sketchfab.com/3d-models/tesla-model-s-plaid-9de8855fae324e6cbbb83c9b5288c961', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
   },
+  modelx_classic: {
+    name: 'Model X (2016–2020)', file: 'garage-for-tesla-modelx-classic.glb', paint: 'Paint', length: 5.037,
+    // cores: manual de reparação da Tesla "2015-2020 Model X"; Titanium só 2016–2017
+    colors: ['pearl_white', 'midnight_silver', 'silver_metallic', 'titanium', 'solid_black', 'obsidian_black', 'deep_blue', 'red_multicoat'],
+    // doorTop: a faixa do tejadilho por cima da porta de trás faz parte da porta falcão; seatMin: a terceira fila não aquece
+    scene: { trimName: null, regions: { door: [.21, .46, .71], frunkX: .72, trunkX: .17, doorMin: 100, hoodY: .5, doorTop: [.2, .46, .85] }, steer: { mat: 'Wheel', box: [0, 1, 0, 1, 0, 1], min: 1 }, seatSplit: .41, seatMin: .28, seatWhole: true, anchors: { port: [.095, .57, .105], trunk: [.035, .765, .5] }, wcPortMat: 'GlassTail', headGlow: [.925, .495, .18] },
+    credit: { title: 'TESLA MODEL X (Part 1)', author: 'Number1FanGuy98', url: 'https://sketchfab.com/3d-models/tesla-model-x-part-1-b69c8d8f607e4822b93eaf277bd36588', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
+  },
 };
 export const DEFAULT_MODEL = 'model3_highland';
 
@@ -142,6 +151,8 @@ export const COLORS = {
   red_multicoat: { hex: '#8c0f17', m: .35, r: .2, vivid: true },
   midnight_silver: { hex: '#50545a', m: .60, r: .22 },
   midnight_cherry: { hex: '#4a0c16', m: .55, r: .2, vivid: true },
+  obsidian_black: { hex: '#1b1c1f', m: .65, r: .18 },
+  titanium:      { hex: '#968f87', m: .65, r: .22, light: true },
   silver_metallic: { hex: '#b1b5b9', m: .75, r: .20, light: true },
   glacier_blue:  { hex: '#aebfcb', m: .25, r: .24, light: true },
   frost_blue:    { hex: '#8fa8bd', m: .60, r: .20, light: true },

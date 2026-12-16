@@ -23,6 +23,10 @@ The MIT licence in [`LICENSE`](../LICENSE) covers the code of this project. The 
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Also modified: the parts (all
   in one colour in the original) sorted into paint, glass, lights, wheels, seats and trim,
   glass made see-through and the paint normals smoothed.
+- `dist/garage-for-tesla-modelx-classic.glb`: "TESLA MODEL X (Part 1)" by Number1FanGuy98
+  (https://sketchfab.com/3d-models/tesla-model-x-part-1-b69c8d8f607e4822b93eaf277bd36588),
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Also modified: new materials and
+  colours (all in black in the original), hidden duplicate faces removed and the mesh simplified.
 
 All were compressed (meshopt/WebP), rotated, and had materials renamed or split
 (lights, seats); the paint and seat colours are changed at runtime.
