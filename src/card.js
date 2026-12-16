@@ -1,11 +1,11 @@
 import { CSS } from './styles.js';
-import { SLOTS, SECTIONS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, COLORS, MODELS, DEFAULT_MODEL, detectEntities, findTeslaVehicle, integrationName, findWallConnector, WC_ROWS } from './slots.js';
+import { SLOTS, SECTIONS, DEFAULT_SHORTCUTS, MAX_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, COLORS, MODELS, DEFAULT_MODEL, detectEntities, findTeslaVehicle, integrationName, findWallConnector, WC_ROWS } from './slots.js';
 import { t, lang, locale, SEAT_SWAP, driverFirst } from './i18n.js';
 import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
 
-export const VERSION = '1.10.0';
+export const VERSION = '1.11.0';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
 const modelUrl = m => new URL('./' + m.file, import.meta.url).href;
 const BAD = new Set(['unavailable', 'unknown', '', null, undefined]);
@@ -54,6 +54,7 @@ class GarageForTeslaCard extends HTMLElement {
     this._structKey = null;
     if (reload) this._reloadModel();
     if (this._hass) this._render();
+    if (this._built) this._layout();
   }
   getCardSize() { return 12; }
   getGridOptions() { return { columns: 'full', rows: 'auto', min_rows: 8 }; }
@@ -153,8 +154,13 @@ class GarageForTeslaCard extends HTMLElement {
     const r = this.$.root, w = r.clientWidth;
     const narrow = w > 0 && w < 860;
     r.classList.toggle('narrow', narrow); if (!narrow) r.classList.remove('menu-open');
-    if (this._config && this._config.height) r.style.setProperty('--gft-h', this._config.height);
-    else if (narrow) r.style.setProperty('--gft-fit', this._fitHeight() || '');
+    if (w > 0 && narrow !== !!this._narrow) {
+      this._narrow = narrow;
+      if (this._config && this._config.mobile && this._map) { if (this._pending) this._closeConfirm(false); this._render(); }   // outros botões: antes de medir o rodapé
+    }
+    const height = this._config && this._opt('height');   // auto: a altura normal (serve para o telemóvel não herdar a do computador)
+    if (height && height !== 'auto') r.style.setProperty('--gft-h', height); else r.style.removeProperty('--gft-h');
+    if (narrow) r.style.setProperty('--gft-fit', this._fitHeight() || '');
     if (this._scene) { const hd = this.shadowRoot.querySelector('.hdr'); this._scene.setInsets(this.$.foot.offsetHeight + 8, narrow ? hd.offsetHeight + 40 : 0, narrow, narrow ? 0 : this.$.menu.offsetWidth + 16); }
   }
 
@@ -168,6 +174,9 @@ class GarageForTeslaCard extends HTMLElement {
   }
 
   // ---------- dados ----------
+  // personalização à parte para o telemóvel (pedido do Diogo, 16/12/2026): mobile: { access_controls, shortcuts, menu, height }.
+  // Conta a largura do cartão (a mesma da disposição estreita); o que faltar em mobile vem das opções gerais
+  _opt(k) { const c = this._config, m = this._narrow && c.mobile; return m && m[k] != null ? m[k] : c[k]; }
   _ent(key) { const o = this._config.entities && this._config.entities[key]; return o || this._map[key]; }
   _st(key) {
     const id = this._ent(key), s = id ? this._hass.states[id] : undefined, o = this._optim[key];
@@ -224,7 +233,7 @@ class GarageForTeslaCard extends HTMLElement {
       return;
     }
     // reconstrói menu/atalhos só quando muda a estrutura
-    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities]);
+    const sk = JSON.stringify([this._device, this._map, this._opt('access_controls'), this._opt('menu'), this._opt('shortcuts'), c.entities]);
     if (sk !== this._structKey) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); }
     this._renderHeader(); this._renderFoot();
     this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update()); this._tagEls.forEach(x => x.update());
@@ -419,9 +428,10 @@ class GarageForTeslaCard extends HTMLElement {
 
   // ---------- etiquetas 3D ----------
   _accessHidden(key) {
-    const selected = this._config.access_controls;
+    const selected = this._opt('access_controls');
     return Array.isArray(selected) && SLOTS[key]?.accessControl && !selected.includes(key);
   }
+  _onCar(key) { return TAG_KEYS.includes(key) && !this._accessHidden(key); }
   _buildTags() {
     const box = this.$.tags; box.innerHTML = ''; this._tagEls = [];
     const add = (anchor, key, opts) => {
@@ -477,7 +487,7 @@ class GarageForTeslaCard extends HTMLElement {
 
   // ---------- atalhos ----------
   _shortcutKeys() {
-    return (this._config.shortcuts || DEFAULT_SHORTCUTS).filter(k => this._ent(k) && SLOTS[k] && SLOTS[k].kind === 'action' && !TAG_KEYS.includes(k)).slice(0, 6);
+    return (this._opt('shortcuts') || DEFAULT_SHORTCUTS).filter(k => this._ent(k) && SLOTS[k] && SLOTS[k].kind === 'action' && !this._onCar(k)).slice(0, MAX_SHORTCUTS);
   }
   _buildShortcuts() {
     const box = this.$.shortcuts; box.innerHTML = ''; this._scs = [];
@@ -489,7 +499,7 @@ class GarageForTeslaCard extends HTMLElement {
       box.appendChild(el);
       this._scs.push({ update: () => {
         const s = this._st(k);
-        el.classList.toggle('on', this._isOn(k, s));
+        el.classList.toggle(TAG_KEYS.includes(k) ? 'warn' : 'on', this._isOn(k, s));   // aberto ou destrancado: laranja, como em cima do carro
         el.classList.toggle('busy', this._busy.has(k));
         let label = ['climate', 'windows'].includes(k) ? this._t('sc_' + k) : this._t(k);
         if (k === 'climate' && s && s.state !== 'off' && s.attributes.temperature != null) label = this._fmt(s.attributes.temperature, 1) + '°';
@@ -509,11 +519,12 @@ class GarageForTeslaCard extends HTMLElement {
 
   // ---------- menu ----------
   // cada comando aparece num só sítio: carro 3D > atalhos > menu
+  // os que se tiram do carro só vão para os atalhos ou para o menu se forem escolhidos lá (quem os escondeu de propósito não os vê voltar)
   // (a climatização nos atalhos deixa no menu só a temperatura)
   _menuKeys() {
-    const c = this._config, sc = this._shortcutKeys();
-    const base = Array.isArray(c.menu) ? c.menu.filter(k => SLOTS[k]?.kind === 'action' && this._ent(k)) : Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && this._ent(k) && !this._hiddenByDefault(k));
-    const keys = driverFirst(base.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !sc.includes(k))), this._rhd());
+    const menu = this._opt('menu'), sc = this._shortcutKeys();
+    const base = Array.isArray(menu) ? menu.filter(k => SLOTS[k]?.kind === 'action' && this._ent(k)) : Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && this._ent(k) && !TAG_KEYS.includes(k) && !this._hiddenByDefault(k));
+    const keys = driverFirst(base.filter(k => !this._onCar(k) && (k === 'climate' || !sc.includes(k))), this._rhd());
     return this._order ? this._sortBy(keys, this._order.keys) : keys;   // a ordem escolhida pelo utilizador manda
   }
   _sections() { return this._order ? this._sortBy(SECTIONS, this._order.sec) : SECTIONS; }
@@ -786,7 +797,7 @@ class GarageForTeslaCard extends HTMLElement {
 
   // ---------- comandos ----------
   _act(k) {
-    if (this._accessHidden(k)) return;
+    if (this._accessHidden(k) && !this._shortcutKeys().includes(k) && !this._menuKeys().includes(k)) return;
     const S = SLOTS[k], s = this._st(k), id = this._ent(k); if (!S || !id) return;
     const run = () => {
       switch (S.d) {

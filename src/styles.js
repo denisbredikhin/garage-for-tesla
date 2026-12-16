@@ -77,6 +77,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
   -webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);transition:transform .1s var(--ease),background .25s,color .25s}
 .sc:active .c{transform:scale(.92)}
 .sc.on .c{background:var(--blue);color:#fff;border-color:transparent}
+.sc.warn .c,.stage.vivid .sc.warn .c{color:var(--orange)}
 .sc .l{font-size:12px;font-weight:500;color:var(--fg2);text-align:center;line-height:1.2}
 .sc.busy .c{animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.55}}

@@ -79,7 +79,8 @@ export const SLOTS = {
 
 export const SECTIONS = ['security', 'climate', 'charging', 'access', 'actions'];
 export const DEFAULT_SHORTCUTS = ['climate', 'flash', 'honk', 'windows', 'sentry'];
-// comandos que já estão presos ao carro em 3D (não se repetem nos atalhos nem no menu)
+export const MAX_SHORTCUTS = 6;
+// comandos presos ao carro em 3D (não se repetem nos atalhos nem no menu, a não ser que se tirem do carro em access_controls)
 export const ACCESS_KEYS = Object.keys(SLOTS).filter(k => SLOTS[k].accessControl);
 export const TAG_KEYS = ACCESS_KEYS;
 export const HIDDEN_BY_DEFAULT = ['boombox', 'keyless', 'steering_level'];

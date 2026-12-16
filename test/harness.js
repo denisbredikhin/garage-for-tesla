@@ -365,7 +365,7 @@ body.light #edpanel{background:#fff;color:#1b1d20}body.light #edpanel select,bod
 document.head.appendChild(edCss); document.body.appendChild(edPanel);
 let edCfg = null, edEl = null;
 // o que só se escolhe no editor mantém-se quando se mexe na barra do protótipo
-const edKeep = () => Object.fromEntries(['access_controls', 'shortcuts', 'menu', 'name', 'height', 'feedback'].filter(k => edCfg && k in edCfg).map(k => [k, edCfg[k]]));
+const edKeep = () => Object.fromEntries(['access_controls', 'shortcuts', 'menu', 'mobile', 'name', 'height', 'feedback'].filter(k => edCfg && k in edCfg).map(k => [k, edCfg[k]]));
 function showEditor() {
   if (!edEl) {
     edEl = document.createElement('garage-for-tesla-card-editor');

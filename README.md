@@ -95,6 +95,9 @@ access_controls: [lock, frunk, trunk, charge_port] # controls on the 3D car, all
 shortcuts: [flash, honk, climate, windows, frunk]
 menu: [lock, sentry, climate, defrost, seat_fl, seat_fr, charge, charge_port, charge_limit, frunk, trunk, windows, flash, honk]
 height: 720px                        # optional, full height by default
+mobile:                              # optional, separate buttons on the phone (see below)
+  access_controls: []
+  shortcuts: [lock, climate, frunk, trunk, windows]
 confirm: true                        # ask before unlock / frunk / trunk
 feedback: true                       # false hides "Suggest an idea" and "Report a problem" at the end of the menu
 entities:                            # optional overrides
@@ -115,7 +118,13 @@ Control keys (for `shortcuts:`, `menu:` and `entities:`): `lock, sentry, valet, 
 
 On narrow cards, clear every checkbox under **Controls in the menu** or set `menu: []` to remove the **Controls** button. A small **i** button takes its place, with the 3D model credits and the links to suggest an idea or report a problem. Leave out `menu` to use the default controls.
 
-Under **Controls · 3D model**, choose which buttons appear on the car. For example, `access_controls: [lock]` keeps only the lock/unlock button. Use `access_controls: []` to hide all four. With the lock hidden, the top of the card says whether the car is locked. With the charge port hidden, the charging power (kW) is shown on the floor, under the energy added. The open-trunk and open-port indicators still work. This setting only affects this card and does not change Home Assistant permissions.
+Under **Controls · 3D model**, choose which buttons appear on the car. For example, `access_controls: [lock]` keeps only the lock/unlock button. Use `access_controls: []` to hide all four. A button you remove from the car can go in the shortcuts or in the menu instead: tick it there, or add its key to `shortcuts:` or `menu:`. If you don't, it is hidden. With the lock hidden, the top of the card says whether the car is locked. With the charge port hidden, the charging power (kW) is shown on the floor, under the energy added. The open-trunk and open-port indicators still work. This setting only affects this card and does not change Home Assistant permissions.
+
+### Separate buttons on the phone
+
+Set **Phone layout** to **Separate** to choose other buttons for the phone, for example a clean 3D car on the phone and every button on the computer. In YAML, use `mobile:` with any of `access_controls`, `shortcuts`, `menu` and `height`. Anything you leave out is the same as on the computer (`height: auto` goes back to the normal height).
+
+The card looks at its own width, not at the device: below 860 px it uses the phone version, so a narrow column on a computer or a tablet held upright uses it too.
 
 ### Info keys
 
