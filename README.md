@@ -18,7 +18,7 @@ A 3D dashboard card for Home Assistant that puts your Tesla front and centre: a 
 - **Controls menu on the right**, grouped like iOS Settings: security, climate, charging, doors & windows, quick actions. You choose which ones appear.
 - **Shortcut row** under the car (lights, horn, climate, windows, frunk… you pick).
 - Light and dark mode (follows Home Assistant or set it yourself).
-- The card and editor follow your Home Assistant language automatically. English, French, German (by dedeyo) and Portuguese are included.
+- The card and editor follow your Home Assistant language automatically. English, French, German (by dedeyo), Portuguese and Russian are included.
 - Right-hand-drive option (`drive_side: rhd`): the driver's seat and doors are on the right, and the driver's seat comes first in the menu (thanks to BashScratch).
 - Safety prompts before unlocking or opening the frunk/trunk.
 - Ventilated front seats (Tessie, Teslemetry, Tesla Custom Integration): tap the seat icon to switch between heating and ventilating; the icon shows which one the level buttons will use.
