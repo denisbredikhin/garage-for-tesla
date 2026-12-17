@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 translations = Path(__file__).resolve().parents[1] / 'src' / 'translations'
 english = json.loads((translations / 'en.json').read_text(encoding='utf-8'))
-for code in ('de', 'fr', 'pt'):
+for code in ('de', 'fr', 'pt', 'ru'):
     messages = json.loads((translations / f'{code}.json').read_text(encoding='utf-8'))
     assert messages.keys() == english.keys(), code
     assert all(messages[key] or not text for key, text in english.items()), code
@@ -62,9 +62,12 @@ with sync_playwright() as p:
         change_language(tag)
         assert text('.menu h2') == title
         assert page.locator('.menu').get_attribute('aria-label') == title
+    change_language('ru-RU')
+    assert text('.menu h2') == 'Управление'
+    assert text('#edpanel .hl') == 'Автомобиль'
 
     page.evaluate("window.__card.setConfig({ device_id: 'none' })")
-    assert 'No Tesla found' in text('.empty')
+    assert 'Tesla не найдена' in text('.empty')
     change_language(None, 'fr')
     assert 'Aucune Tesla détectée' in text('.empty')
     assert text('.menubtn span') == 'Commandes'
